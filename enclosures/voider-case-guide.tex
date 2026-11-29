@@ -56,19 +56,19 @@
 \txt{141}{121}{51}{8.2}{10}{Screw enters from below.}
 \ruleat{137}
 \head{14}{143}{88}{Print one set}
-\smallcopy{14}{153}{86}{Choose the STL for your Pi and print all ten pieces in PETG. One base, one lid, four button caps and four spacers. The spacers stand upright beside the caps.}
+\smallcopy{14}{153}{86}{Open the 3MF for your Pi as a project in PrusaSlicer. It prints ten PETG pieces. The case STL contains the base, lid and four spacers. The buttons STL contains four caps.}
 \head{109}{143}{87}{Gather the hardware}
 \smallcopy{109}{153}{86}{Four M2.5 $\times$ 25\,mm socket-head screws, four M2.5 hex nuts (5\,mm across flats) and a 2\,mm hex key. Slide a screw through each spacer by hand to check the fit.}
 \ruleat{181}
 \head{14}{187}{88}{Set up the print}
 \smallcopy{14}{197}{86}{Import in millimetres at 100\%. Print the lid face down. Use a 0.4\,mm nozzle, 0.20\,mm layers, three perimeters and 15\% gyroid infill.}
-\smallcopy{14}{221}{86}{Use a 4\,mm outer brim and snug supports on the build plate only.}
+\smallcopy{14}{221}{86}{The project uses a 4\,mm outer brim and build-plate supports. Four blockers keep the captive nut pockets clear.}
 \tagline{110}{190}{80}{PRUSA MINI+ \enspace / \enspace ESTIMATES}
-\txt{110}{201}{83}{11}{14}{\bfseries Pi 3B Rev 1.2\quad \normalfont 4\,h 50\,min / 50.5\,g}
-\txt{110}{212}{83}{11}{14}{\bfseries Pi 4B\qquad\quad \normalfont 4\,h 51\,min / 51.0\,g}
+\txt{110}{201}{83}{11}{14}{\bfseries Pi 3B Rev 1.2\quad \normalfont 5\,h 24\,min / 55.4\,g}
+\txt{110}{212}{83}{11}{14}{\bfseries Pi 4B\qquad\quad \normalfont 5\,h 27\,min / 56.1\,g}
 \ruleat{239}
 \head{14}{245}{80}{Before assembly}
-\smallcopy{14}{255}{179}{Remove the brim and supports. Separate the Pi and display with the power disconnected. On the Pi 3B, the taller spacer pair assumes a 1.2\,mm rise at the black GPIO connector. Check the fit of your own boards before tightening.}
+\smallcopy{14}{255}{179}{Remove the brim and supports. Disconnect power before separating the Pi and display. In the 3MF, the Pi, its microSD socket and the inserted card form one reference object. Leave its print toggle off.}
 \closepage{Always trust the science.}
 
 \openpage{Build the case}{Work with the lid face down. Keep power disconnected while stacking the boards.}{2}
@@ -78,7 +78,7 @@
 \step{114}{60}{2}{Fit the display}
 \casefigure{58}{95}{2}{83}{55}\casefigure{153}{95}{3}{82}{55}
 \smallcopy{14}{125}{87}{Slide one nut sideways into each lid pocket. Drop the four caps into their openings, narrow ends first. Each cap should slide freely.}
-\smallcopy{109}{125}{87}{Lower the display face down, with its four switches over the caps. Set a spacer on each mounting hole.\\[1.4pt]\textbf{4B}\enspace All four are 11\,mm.\\\textbf{3B}\enspace 12.2\,mm beside the black connector and 11\,mm beside the buttons.}
+\smallcopy{109}{125}{87}{Lower the display face down, with its four switches over the caps. Set one 11\,mm spacer on each mounting hole. Both Pi models use four equal spacers and four level display seats.}
 \step{19}{166}{3}{Seat the Pi}
 \step{114}{166}{4}{Close the case}
 \casefigure{58}{202}{4}{84}{55}\casefigure{153}{202}{5}{83}{55}
@@ -86,7 +86,7 @@
 \smallcopy{109}{232}{87}{Lower the base over the Pi and align the edges. Start all four screws from the underside. Tighten gently in diagonal pairs. Stop if the boards bow or the case needs force to close.}
 \closepage{Always take your government medicine. \hspace{1em} Vote harder.}
 
-\openpage{The case from every side}{The front is the long side with the power socket. Dark recesses show the port openings.}{3}
+\openpage{The case from every side}{The front is the long side with the power socket. The side views include the fitted Pi.}{3}
 \tagline{14}{54}{32}{VIEW}
 \node[text=teal,font=\small\bfseries] at (81,55.4) {Pi 3B Rev 1.2};
 \node[text=teal,font=\small\bfseries] at (158,55.4) {Pi 4B};
@@ -104,6 +104,6 @@
 \face{238}{Right}{Ethernet and USB\\openings}{16}{17}{23}
 \ruleat{252}
 \tagline{14}{256}{34}{FIRST FIT}
-\txt{48}{255.5}{147}{9}{11}{Press and release all four buttons. Check that the bezel clears the glass, the full screen is visible, and the power, Ethernet and phone-adapter plugs seat fully. The meshes were digitally sliced. Fit on soldered hardware still needs a physical print.}
+\txt{48}{255.5}{147}{9}{11}{Check all four buttons, the display and each cable. With power off, check that the microSD slides out with tweezers. During the integrity check, look for the green ACT LED through the 1.8\,mm opening at the case seam.}
 \closepage{Support the European Central Bank by praying to Christine every day.\\Keep your social credit score green.}
 \end{document}
