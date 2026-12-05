@@ -122,7 +122,18 @@ fi
 
 if [ -n "$SSH_KEY" ]; then
     case "$TARGET" in *[0-9]) BOOT_PART="${TARGET}p1";; *) BOOT_PART="${TARGET}1";; esac
-    i=0;while [ ! -b "$BOOT_PART" ] && [ "$i" -lt 20 ]; do sleep 1;partprobe "$TARGET" 2>/dev/null || true;i=$((i+1));done
+    i=0
+    while [ ! -b "$BOOT_PART" ] && [ "$i" -lt 20 ]; do
+        if [ -e "/sys/class/block/${BOOT_PART##*/}/dev" ]; then
+            # The kernel knows the partition, but Alpine's mdev may have missed its node.
+            if command -v mdev >/dev/null 2>&1; then mdev -s || true; fi
+        else
+            partprobe "$TARGET" 2>/dev/null || true
+        fi
+        [ ! -b "$BOOT_PART" ] || break
+        sleep 1
+        i=$((i+1))
+    done
     [ -b "$BOOT_PART" ] || die "BOOT partition node did not appear: $BOOT_PART"
     [ "$(blockdev --getsize64 "$BOOT_PART")" = 134217728 ] &&
         [ "$(lsblk -dnro START "$BOOT_PART")" = 2048 ] || die "kernel BOOT partition mapping is stale"
