@@ -39,7 +39,7 @@ for edition in ('de', 'en', 'bg', 'de-en-bg'):
             assert '\ufffd' not in (word.text or '')
     text = subprocess.check_output(['pdftotext', str(pdf), '-'], text=True)
     if edition in ('bg', 'de-en-bg'):
-        assert all(word in text for word in ('Вашият', 'Сдвояване', 'проверки'))
+        assert all(word in text for word in ('Начало', 'Сдвояване', 'проверки'))
         if 'ѝ' in (here / 'bg.tex').read_text():
             assert 'ѝ' in unicodedata.normalize('NFC', text)
     # Only remove this utility's own earlier rasters, including stale extra pages.

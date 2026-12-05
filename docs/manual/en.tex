@@ -46,20 +46,20 @@ On Windows, run the installer. On macOS, open the disk image and drag Imager to 
 \page{alpine}{04}{Start Alpine on the Pi}
 With power disconnected, insert only the Alpine card into the Pi's card slot. Connect HDMI, keyboard and the built-in Ethernet port to the router. Apply power. The login prompt appears on HDMI. For an existing disk-installed Alpine build Pi, start with the checks below.
 \begin{enumerate}
-\item Log in locally as \texttt{root} with an empty password. Run \texttt{setup-alpine}. Select the keyboard, \texttt{eth0} with DHCP, a root password and a 3.24 package mirror. Enable the community repository.
+\item Log in locally as \texttt{root} with an empty password. Run \texttt{setup-alpine}. Select the keyboard, \texttt{eth0} with DHCP, a root password and a 3.25 package mirror. Enable the community repository.
 \item Create the first regular user with a password for administrator access via \texttt{doas}. Select \texttt{none} for SSH.
 \item At \textbf{Try boot media?} choose \texttt{y}. Select the sole Alpine card (\texttt{mmcblk0}), choose \texttt{sys} and confirm that this card may be erased. Once installed, run \texttt{reboot} with the same card in place. Log in as the new user.
 \end{enumerate}
 In the home directory, run these checks. Enter the user's password for \texttt{doas} when prompted.
 \envCommands
-Expect \texttt{aarch64}, \texttt{3.24.x}, then \texttt{0}. The root filesystem must be on disk. Allow about 4 GB free on the drive holding the clone. The initial RAM session cannot run the flasher.
+Expect \texttt{aarch64}, \texttt{3.25.x}, then \texttt{0}. The root filesystem must be on disk. Allow about 4 GB free on the drive holding the clone. The initial RAM session cannot run the flasher.
 
 \page{build}{05}{Build Voider on the Pi}
 \sourceURL
 
 At the Alpine Pi's terminal, start in the user's home directory. Run one command at a time. Stop at the first error.
 \buildCommands
-The checkout selects the 3.24.4 build revision. Preparation fetches the locked archives, checks SHA-256 and Alpine signatures, and installs the pinned tools. After compilation, staging packs the installer. The image builds offline using the verified cache in \texttt{image-work/packages/}.
+Preparation fetches the locked archives, checks SHA-256 and Alpine signatures, and installs the pinned tools. After compilation, staging packs the installer. The image builds offline using the verified cache in \texttt{image-work/packages/}.
 
 \heading{Keep the three files together}
 The files contain the compressed image, its layout and hashes, and the checksum of the compressed image, respectively.

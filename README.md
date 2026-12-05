@@ -141,7 +141,9 @@ offers no setting to change that port.
 
 ## Build and flash
 
-Use a Raspberry Pi running **64-bit Alpine Linux 3.24** with Internet access.
+Flash [Alpine 3.25.0 for 64-bit Raspberry Pi](https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/aarch64/alpine-rpi-3.25.0-aarch64.img) to the harness microSD card.
+Boot the Pi from that card, run `setup-alpine` as root, enable the community repository,
+and choose disk mode `sys` on the harness card. Reboot into the installed system.
 Allow about **4 GB of free space** on the drive holding the clone. These commands assume
 an account with `doas` administrator access. Run each block in order; stop if a
 command fails. Build on this Pi, then flash a separate microSD card in a USB reader.
@@ -169,10 +171,24 @@ doas ./scripts/stage-release-payload.sh
 ```
 
 `config/build-dependencies.json` fixes the build and image package versions,
-archive checksums and release timestamp. Keep `image-work/packages/` for future
+archive checksums and release timestamp. If the primary download fails, the
+builder tries other Alpine mirrors for the same archive. Keep `image-work/packages/` for future
 offline builds: Alpine may eventually remove old archives. An absent or changed
 package stops the build; it never silently substitutes a newer version.
 This fixes the inputs; byte-identical filesystem images are not promised.
+
+<details>
+<summary>Maintaining the pins after an Alpine security fix</summary>
+
+When Alpine publishes a fix for a vulnerability in the shipped Voider image,
+flash the latest stable 64-bit Raspberry Pi image to the harness card and complete
+a fresh disk installation. Clone Voider on that Pi. From the clone, run
+`doas apk update` and `python3 scripts/refresh-release-lock.py` to resolve and
+verify the new pins. Review the lock and update the Alpine download link and
+manual for that release. Run the normal build, flash a separate appliance card,
+and test it before publishing the refreshed pins.
+
+</details>
 
 Create the image from the verified local cache, without network downloads:
 

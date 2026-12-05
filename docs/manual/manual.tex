@@ -70,8 +70,8 @@
 \newenvironment{commands}{\par\smallskip\begingroup\fontencoding{T1}\fontfamily{lmtt}\fontsize{10.5}{13}\selectfont\setlength{\parskip}{0pt}}{\endgroup\smallskip}
 \newcommand{\sourceURL}{\url{https://github.com/slave-blocker/voider_ai}}
 \newcommand{\imagerSite}{\url{https://www.raspberrypi.com/software/}}
-\newcommand{\alpineSource}{\href{https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/aarch64/}{\nolinkurl{https://dl-cdn.alpinelinux.org/alpine/}\allowbreak\nolinkurl{v3.24/releases/aarch64/}}}
-\newcommand{\alpineFile}{\href{https://dl-cdn.alpinelinux.org/alpine/v3.24/releases/aarch64/alpine-rpi-3.24.4-aarch64.img}{\texttt{alpine-rpi-3.24.4-aarch64.img}}}
+\newcommand{\alpineSource}{\href{https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/aarch64/}{\nolinkurl{https://dl-cdn.alpinelinux.org/alpine/}\allowbreak\nolinkurl{v3.25/releases/aarch64/}}}
+\newcommand{\alpineFile}{\href{https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/aarch64/alpine-rpi-3.25.0-aarch64.img}{\texttt{alpine-rpi-3.25.0-aarch64.img}}}
 \newcommand{\envCommands}{\begin{commands}
 \cmdline{uname -m}
 \cmdline{cat /etc/alpine-release}
@@ -82,7 +82,6 @@
 \cmdline{doas apk add git python3}
 \cmdline{git clone https://github.com/slave-blocker/voider_ai.git}
 \cmdline{cd voider_ai}
-\cmdline{git checkout --detach 2355a3cb41bf}
 \cmdline{doas ./scripts/prepare-build.sh}
 \cmdline{make clean}
 \cmdline{make -j2}

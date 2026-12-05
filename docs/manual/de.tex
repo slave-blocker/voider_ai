@@ -47,19 +47,19 @@ Nur die Alpine-Karte einstecken. Im Imager Pi~3 wählen, mit \textbf{Use Custom}
 Nur die Alpine-Karte in den ausgeschalteten Pi einsetzen. HDMI-Bildschirm, USB-Tastatur und Netzwerkkabel zum Router anschließen, dann Strom zuführen. Das Terminal erscheint auf dem HDMI-Bildschirm.
 \begin{enumerate}
 \item Beim ersten Login \texttt{root} eingeben, das Passwort leer lassen. \texttt{setup-alpine} starten. Tastatur wählen, bei \texttt{eth0} die automatische Adresse (DHCP) verwenden und ein Root-Passwort setzen.
-\item Einen Paketspiegel für 3.24 wählen und \texttt{community} aktivieren. Das erste Benutzerkonto mit Passwort für \texttt{doas} anlegen. Für SSH genügt \texttt{none}.
+\item Einen Paketspiegel für 3.25 wählen und \texttt{community} aktivieren. Das erste Benutzerkonto mit Passwort für \texttt{doas} anlegen. Für SSH genügt \texttt{none}.
 \item Bei \texttt{Try boot media} mit \texttt{y} antworten. Nur die Alpine-Karte (\texttt{mmcblk0}) wählen, dann \texttt{sys}. Das Löschen dieser Karte bestätigen. Nach Abschluss \texttt{reboot} eingeben und von derselben Karte starten.
 \end{enumerate}
 Mit dem neuen Konto anmelden. Im persönlichen Ordner prüfen. Für \texttt{doas} bei Bedarf das Passwort dieses Kontos eingeben:
 \envCommands
-Erwartet: \texttt{aarch64}, Alpine \texttt{3.24.x}, Benutzerkennung \texttt{0} und etwa 4~GB frei auf dem Laufwerk für den Quellcode. Der Schreibvorgang erfordert ein System auf einem Datenträger. Der erste Alpine-Start aus dem RAM genügt dafür nicht.
+Erwartet: \texttt{aarch64}, Alpine \texttt{3.25.x}, Benutzerkennung \texttt{0} und etwa 4~GB frei auf dem Laufwerk für den Quellcode. Der Schreibvorgang erfordert ein System auf einem Datenträger. Der erste Alpine-Start aus dem RAM genügt dafür nicht.
 
 \page{build}{05}{Voider auf dem Pi bauen}
 Quelle: \sourceURL
 
 Am Alpine-Pi im persönlichen Ordner beginnen. Die Befehle der Reihe nach ausführen. Bei jedem Fehler anhalten.
 \buildCommands
-Der ausgewählte Quellstand verwendet Alpine 3.24.4. Die Vorbereitung lädt die festgelegten Paketversionen, prüft SHA-256 und Alpine-Signaturen und installiert die Werkzeuge. Nach dem Übersetzen verpackt das nächste Skript die Programme für die Installation. Das letzte baut das Abbild offline aus den geprüften Paketen in \texttt{image-work/packages/}.
+Die Vorbereitung lädt die festgelegten Paketversionen, prüft SHA-256 und Alpine-Signaturen und installiert die Werkzeuge. Nach dem Übersetzen verpackt das nächste Skript die Programme für die Installation. Das letzte baut das Abbild offline aus den geprüften Paketen in \texttt{image-work/packages/}.
 
 \textbf{Ergebnis} — Abbild, Metadaten und SHA-256-Prüfsumme zusammen aufbewahren:
 \outputFiles

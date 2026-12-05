@@ -1,16 +1,66 @@
 #!/usr/bin/env python3
 """Fetch and verify the signed package versions selected for this source."""
 import argparse
+from functools import lru_cache
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
+import urllib.error
 import urllib.request
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 LOCK = ROOT / 'config/build-dependencies.json'
+CDN = 'https://dl-cdn.alpinelinux.org/alpine/'
+
+
+@lru_cache(maxsize=1)
+def mirror_roots():
+    # Keep several usable endpoints even if the official directory is offline.
+    roots = ['https://ftp.halifax.rwth-aachen.de/alpine/', 'https://mirror.jingk.ai/alpine/',
+             'https://mirror.lagoon.nc/alpine/', 'https://mirrors.aliyun.com/alpine/']
+    try:
+        with urllib.request.urlopen('https://mirrors.alpinelinux.org/mirrors.txt', timeout=10) as listing:
+            for line in listing.read().decode().splitlines():
+                url = urlsplit(line.strip())
+                if url.scheme in ('http', 'https') and url.hostname:
+                    roots.append(url._replace(scheme='https').geturl().rstrip('/') + '/')
+    except (OSError, UnicodeError, http.client.HTTPException) as error:
+        print(f'Mirror list unavailable: {error}', file=sys.stderr)
+    return tuple(dict.fromkeys(root for root in roots if root != CDN))
+
+
+def sources(primary):
+    yield primary
+    if primary.startswith(CDN):
+        for root in mirror_roots():
+            yield root + primary[len(CDN):]
+
+
+def fetch_package(record, path):
+    temporary = path.with_name(path.name + '.part.' + str(os.getpid()))
+    failures = []
+    try:
+        for url in sources(record['url']):
+            print(f'Fetching {path.name} from {urlsplit(url).netloc}', flush=True)
+            try:
+                with urllib.request.urlopen(url, timeout=20) as source, temporary.open('wb') as output:
+                    while block := source.read(1024 * 1024):
+                        output.write(block)
+            except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException) as error:
+                failures.append(f'{url}: {error}')
+                continue
+            if digest(temporary) == record['sha256']:
+                temporary.replace(path)
+                return
+            failures.append(f'{url}: SHA-256 mismatch')
+        raise ValueError(f'No verified copy of {path.name}. Tried:\n' + '\n'.join(failures))
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def digest(path):
@@ -59,17 +109,7 @@ def main():
         if path.is_symlink():
             raise ValueError('linked package cache entry: ' + name)
         if args.action == 'fetch' and (not path.is_file() or digest(path) != record['sha256']):
-            temporary = args.cache / (name + '.part.' + str(os.getpid()))
-            print('Fetching ' + name, flush=True)
-            try:
-                with urllib.request.urlopen(record['url'], timeout=60) as source, temporary.open('wb') as output:
-                    while block := source.read(1024 * 1024):
-                        output.write(block)
-                if digest(temporary) != record['sha256']:
-                    raise ValueError('checksum mismatch: ' + name)
-                temporary.replace(path)
-            finally:
-                temporary.unlink(missing_ok=True)
+            fetch_package(record, path)
         if path.is_symlink() or not path.is_file() or digest(path) != record['sha256']:
             raise ValueError('missing or altered locked package: ' + name)
     subprocess.run(['apk', 'verify', *(str(args.cache / name) for name in sorted(packages))], check=True)
