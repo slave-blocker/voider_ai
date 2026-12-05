@@ -177,19 +177,6 @@ offline builds: Alpine may eventually remove old archives. An absent or changed
 package stops the build; it never silently substitutes a newer version.
 This fixes the inputs; byte-identical filesystem images are not promised.
 
-<details>
-<summary>Maintaining the pins after an Alpine security fix</summary>
-
-When Alpine publishes a fix for a vulnerability in the shipped Voider image,
-flash the latest stable 64-bit Raspberry Pi image to the harness card and complete
-a fresh disk installation. Clone Voider on that Pi. From the clone, run
-`doas apk update` and `python3 scripts/refresh-release-lock.py` to resolve and
-verify the new pins. Review the lock and update the Alpine download link and
-manual for that release. Run the normal build, flash a separate appliance card,
-and test it before publishing the refreshed pins.
-
-</details>
-
 Create the image from the verified local cache, without network downloads:
 
 ```sh
