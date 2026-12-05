@@ -299,7 +299,21 @@ static int method_family(Method method){
     }
 }
 
-static int wireguard_endpoint_family(const Peer& peer){return endpoint_family(wg_value(peer,"endpoints"));}
+static bool wireguard_path(const Peer& peer,Method method){
+    std::string endpoint=wg_value(peer,"endpoints");
+    if(endpoint_family(endpoint)!=method_family(method))return false;
+    if(method!=Method::Hole6)return true;
+    std::string remote_port=endpoint.substr(endpoint.rfind(':')+1);
+    std::string punch=std::to_string(20000+peer.cert_slot);
+    if(peer.role=="server")return remote_port==punch;
+    // A configured rule can be idle while wg0 still talks Direct6. Check the
+    // reply tuple as seen by wg0: NAT can also remap the peer's source port.
+    std::string ip=endpoint.substr(1,endpoint.find("]:")-1);
+    return !cap("ip6tables -w -t nat -C PREROUTING -i "+shq(C.wan_if)+" -p udp --dport "+punch+
+        " -j REDIRECT --to-ports 51820 >/dev/null 2>&1 && "
+        "conntrack -L -f ipv6 -p udp -u ASSURED --reply-dst "+shq(ip)+" --orig-port-dst "+punch+
+        " --reply-port-src 51820 --reply-port-dst "+shq(remote_port)+" 2>/dev/null").empty();
+}
 
 static std::string netns(const Peer& peer){return peer.role=="client"?"":"ip netns exec netns"+std::to_string(peer.id)+' ';}
 static bool call_route(Peer& peer,bool enable){
@@ -711,7 +725,7 @@ static void next_remote_method(Peer& peer){
 static bool wireguard_alive(const Peer& peer,Method method){
     return available(method)&&method_family(method)!=AF_UNSPEC&&
         !peer.peer_key.empty()&&!peer.secret.empty()&&tunnel_ping(peer,false)&&
-        handshake(peer)>0&&wireguard_endpoint_family(peer)==method_family(method);
+        handshake(peer)>0&&wireguard_path(peer,method);
 }
 static bool recover_wireguard(Peer& peer){
     Method method=peer.proven_method;
@@ -805,6 +819,11 @@ static void step(Peer& peer,LanDiscovery& lan){
         if(peer.role=="client")cap2_reply(peer);
         peer.next_action=now+std::chrono::seconds(5);
         bool healthy=tunnel_ping(peer,peer.selected==Method::Tor);
+        if(peer.selected==Method::Hole6&&!wireguard_path(peer,Method::Hole6)){
+            peer.selected=Method::None;peer.phase=Phase::Choose;peer.next_method=0;
+            log(peer,"HP6 path lost; retrying transport");
+            return;
+        }
         if(health_lost(peer.health_failures,healthy)){
             if(peer.selected==Method::Tor&&peer.tor_pid>0&&kill(peer.tor_pid,0)==0){
                 // Tor may report the two ends' disconnects at different times.

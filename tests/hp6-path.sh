@@ -1,0 +1,56 @@
+#!/bin/sh
+# Exercise the daemon's proof/recovery checks with a live tunnel across a policy switch.
+set -eu
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cat > "$tmp/probe" <<'PROBE'
+#!/bin/sh
+case "$(basename "$0") $*" in
+    "ip netns exec netns42 "*) shift 3; exec "$@" ;;
+    "ping -I wg42 "*|"ping -I wg0 "*) exit 0 ;;
+    "wg show "*" latest-handshakes") echo 'key 12345' ;;
+    "wg show "*" endpoints") echo "key [2001:db8::1]:$ENDPOINT_PORT" ;;
+    "ip6tables -w -t nat -C PREROUTING -i eth0 -p udp --dport 20095 -j REDIRECT --to-ports 51820")
+        test "$RULE" = present ;;
+    "conntrack -L -f ipv6 -p udp -u ASSURED --reply-dst 2001:db8::1 --orig-port-dst 20095 --reply-port-src 51820 --reply-port-dst 39985")
+        test "$FLOW" = present && echo 'udp 17 119 src=2001:db8::1 dst=2001:db8::2 sport=51915 dport=20095 src=2001:db8::2 dst=2001:db8::1 sport=51820 dport=39985 [ASSURED]' ;;
+    *) exit 1 ;;
+esac
+PROBE
+chmod +x "$tmp/probe"
+for tool in ip ping wg ip6tables conntrack; do ln -s probe "$tmp/$tool"; done
+cat > "$tmp/test.cpp" <<'CPP'
+#define main daemon_main
+#include "voider_peerd.cpp"
+#undef main
+#include <cassert>
+
+int main(){
+    Peer peer;
+    peer.id=42;peer.cert_slot=95;peer.role="server";peer.peer_key="key";peer.secret="secret";
+    setenv("ENDPOINT_PORT","51820",1);
+    paths=path_mask("direct6");
+    assert(wireguard_alive(peer,Method::Direct6));
+    paths=path_mask("hp6");
+    assert(!wireguard_alive(peer,Method::Hole6));
+    assert(!recover_wireguard(peer));
+    setenv("ENDPOINT_PORT","20042",1);
+    assert(!wireguard_alive(peer,Method::Hole6));
+    setenv("ENDPOINT_PORT","20095",1);
+    assert(wireguard_alive(peer,Method::Hole6));
+
+    peer.role="client";peer.id=95;
+    // The kernel remapped the original source port 51915 to 39985.
+    setenv("ENDPOINT_PORT","39985",1);
+    setenv("RULE","missing",1);setenv("FLOW","present",1);
+    assert(!wireguard_alive(peer,Method::Hole6));
+    assert(!recover_wireguard(peer));
+    setenv("RULE","present",1);setenv("FLOW","missing",1);
+    assert(!wireguard_alive(peer,Method::Hole6));
+    setenv("FLOW","present",1);
+    assert(wireguard_alive(peer,Method::Hole6));
+}
+CPP
+"${CXX:-c++}" -std=c++17 -Iinclude -Isrc "$tmp/test.cpp" -o "$tmp/test" -lcrypto -pthread
+PATH="$tmp:$PATH" "$tmp/test"

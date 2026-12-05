@@ -44,12 +44,6 @@ static int stable_hp_port(const std::string&role,const std::string&id){
     return 51820+slot;
 }
 
-static int fixed_wg0_port(){
-    // Master-faithful server mode: wg0 is the one shared server listener.
-    // It must not be moved per-client during holepunch. The exported-client
-    // per-slot PORT field used to drift; force the real shared listener here.
-    return 51820;
-}
 static std::string local_route_source(const std::string&peer_ip){
     // The public IP is advertised to the peer through SFTP rendezvous.
     // Local Linux conntrack normally sees the source address selected by the
@@ -69,11 +63,8 @@ static void conntrack_del(const std::string&lip,const std::string&pip,int lp,con
     l+" 2>/dev/null || true");
 }
 
-static bool is_imported_server_wgx(const std::string&role){ return role=="server"; }
 static const char* fam_name(const std::string&fam){ return is6(fam)?"hp6":"hp4"; }
 
-static void wg_endpoint(const std::string&role,const std::string&id,const std::string&peer,
-    const std::string&fam,const std::string&ip,const std::string&port);
 static void send_udp_probe_burst(const std::string&fam,int local_port,const std::string&peer_ip,const std::string&peer_port){
     if(local_port<=0||peer_ip.empty()||peer_port.empty())return;
     int af=is6(fam)?AF_INET6:AF_INET;
@@ -104,31 +95,23 @@ static void send_udp_probe_burst(const std::string&fam,int local_port,const std:
     }
     freeaddrinfo(res); close(fd);
 }
-static void punch_round_imported_server_wgx(const std::string&role,const std::string&id,const std::string&fam,const std::string&peerkey,const std::string&peer_ip,const std::string&peer_port,int wg_port,const std::string&ct_src){
+static void punch_round_imported_server_wgx(const std::string&id,const std::string&fam,const std::string&peerkey,const std::string&peer_ip,const std::string&peer_port,int wg_port,const std::string&ct_src){
     conntrack_del(ct_src,peer_ip,wg_port,peer_port);
-    wg_endpoint(role,id,peerkey,fam,peer_ip,peer_port);
+    std::string endpoint=(is6(fam)?"["+peer_ip+"]":peer_ip)+":"+peer_port;
+    run("ip netns exec netns"+id+" wg set wg"+id+" peer "+peerkey+" endpoint "+endpoint+
+        " persistent-keepalive 5 2>/dev/null || true");
     conntrack_del(ct_src,peer_ip,wg_port,peer_port);
 }
-static void punch_round_shared_server_wg0(const std::string&role,const std::string&id,const std::string&fam,const std::string&peerkey,const std::string&peer_ip,const std::string&peer_port,int hp_port,int wg_port,const std::string&ct_src){
+static void punch_round_shared_server_wg0(const std::string&fam,const std::string&peer_ip,const std::string&peer_port,int hp_port,int wg_port,const std::string&ct_src){
     conntrack_del(ct_src,peer_ip,wg_port,peer_port);
     conntrack_del(ct_src,peer_ip,hp_port,peer_port);
-    wg_endpoint(role,id,peerkey,fam,peer_ip,peer_port);
+    // wg0 learns its endpoint from the redirected authenticated packet.
     send_udp_probe_burst(fam,hp_port,peer_ip,peer_port);
     conntrack_del(ct_src,peer_ip,hp_port,peer_port);
 }
 
 static std::string redirect_state_file(const std::string&role,const std::string&id){
  return C.pstate+"/"+role+"-"+id+".wg0_redirect";
-}
-static void del_wg0_redirect(const std::string&fam,int hp_port,int wg_port){
- // Delete every matching copy, not just one. This mirrors the idempotent
- // cleanup style used by voider-netns for NAT rules.
- std::string hp=std::to_string(hp_port),wg=std::to_string(wg_port);
- std::string tool=is6(fam)?"ip6tables":"iptables";
- run("while "+tool+" -w -t nat -C PREROUTING -i "+C.wan_if+
- " -p udp --dport "+hp+" -j REDIRECT --to-ports "+wg+
- " 2>/dev/null; do "+tool+" -w -t nat -D PREROUTING -i "+C.wan_if+
- " -p udp --dport "+hp+" -j REDIRECT --to-ports "+wg+"; done");
 }
 static void cleanup_wg0_redirect(const std::string&role,const std::string&id){
  // Only clients-of-us use shared wg0 REDIRECT. Imported-server wgX HP owns the
@@ -138,7 +121,9 @@ static void cleanup_wg0_redirect(const std::string&role,const std::string&id){
  std::string fam;
  int hp_port=0,wg_port=0;
  if(f>>fam>>hp_port>>wg_port){
- del_wg0_redirect(fam,hp_port,wg_port);
+     std::string tool=is6(fam)?"ip6tables":"iptables";
+     run("while "+tool+" -w -t nat -D PREROUTING -i "+vu::shq(C.wan_if)+" -p udp --dport "+
+         std::to_string(hp_port)+" -j REDIRECT --to-ports "+std::to_string(wg_port)+" 2>/dev/null; do :; done");
  }
  run("rm -f "+redirect_state_file(role,id)+" 2>/dev/null || true");
 }
@@ -148,40 +133,12 @@ static void add_wg0_redirect(const std::string&role,const std::string&id,const s
  // the lifetime of the selected HP connection so REDIRECT conntrack can
  // reverse-translate wg0 replies back to the public HP port.
  cleanup_wg0_redirect(role,id);
- std::string hp=std::to_string(hp_port),wg=std::to_string(wg_port);
  std::string tool=is6(fam)?"ip6tables":"iptables";
- run(tool+" -w -t nat -C PREROUTING -i "+C.wan_if+
- " -p udp --dport "+hp+" -j REDIRECT --to-ports "+wg+
- " 2>/dev/null || "+tool+" -w -t nat -A PREROUTING -i "+C.wan_if+
- " -p udp --dport "+hp+" -j REDIRECT --to-ports "+wg+" 2>/dev/null || true");
+ std::string rule=" PREROUTING -i "+vu::shq(C.wan_if)+" -p udp --dport "+std::to_string(hp_port)+
+     " -j REDIRECT --to-ports "+std::to_string(wg_port);
+ run(tool+" -w -t nat -C"+rule+" 2>/dev/null || "+tool+" -w -t nat -A"+rule+" 2>/dev/null || true");
  run("mkdir -p "+C.pstate);
  std::ofstream(redirect_state_file(role,id))<<fam<<" "<<hp_port<<" "<<wg_port<<"\n";
-}
-static void wg_listen(const std::string&role,const std::string&id,int p){
-    std::string wg="wg"+id,ns="netns"+id;
-    if(role=="server"){
-        // Imported-server slot: wgX is per-slot, so the WG socket may own the
-        // negotiated random punch port directly. No redirect is needed.
-        run("ip netns exec "+ns+" wg set "+wg+" listen-port "+std::to_string(p)+" 2>/dev/null || true");
-        return;
-    }
-    // Clients-of-us/server mode: wg0 is shared by all clients and must stay on
-    // the fixed listener. Random HP ports are redirected to this fixed port.
-    run("wg set wg0 listen-port "+std::to_string(fixed_wg0_port())+" 2>/dev/null || true");
-}
-static void wg_endpoint(const std::string&role,const std::string&id,const std::string&peer,
-const std::string&fam,const std::string&ip,const std::string&port){
-    std::string ep=is6(fam)?"["+ip+"]:"+port:ip+":"+port;
-    std::string wg="wg"+id,ns="netns"+id;
-    if(role=="server")run("ip netns exec "+ns+" wg set "+wg+" peer "+peer+" endpoint "+ep+
-    " persistent-keepalive 5 2>/dev/null || true");
-    else{
-        // Shared server wg0 HP is inbound: random public HP port is redirected
-        // to fixed wg0:51820. Do not rewrite wg0 to the peer endpoint here;
-        // WireGuard learns the endpoint from the authenticated incoming packet.
-        (void)ep;
-        run("true # shared wg0 HP waits for incoming redirected authenticated packet");
-    }
 }
 static long now(){
     return time(nullptr);
@@ -207,19 +164,24 @@ std::string peer_port,const std::string&peerkey,long requested_ptime=0){
         std::cerr<<"no public ip for family "<<fam<<"\n";
         return 4;
     }
-    wg_listen(role,id,lp);
-    int wg_port=(role=="server")?lp:fixed_wg0_port();
-    if(role!="server")add_wg0_redirect(role,id,fam,lp,wg_port);
+    int wg_port=role=="server"?lp:51820;
+    std::string wg=role=="server"?"ip netns exec netns"+id+" wg set wg"+id:"wg set wg0";
+    run(wg+" listen-port "+std::to_string(wg_port)+" 2>/dev/null || true");
+    if(role=="client")add_wg0_redirect(role,id,fam,lp,wg_port);
     long ptime=requested_ptime>now()?requested_ptime:now()+C.hp_punch_delay;
     std::string route_src=local_route_source(peer_ip);
     std::string ct_src=route_src.empty()?pub_ip:route_src;
+    // A packet arriving before REDIRECT can pin an untranslated flow across retries.
+    if(role=="client"&&is6(fam))
+        run("conntrack -D -p udp --orig-src "+vu::shq(peer_ip)+" --orig-dst "+vu::shq(ct_src)+
+            " --orig-port-dst "+std::to_string(lp)+" --reply-port-src "+std::to_string(lp)+" 2>/dev/null || true");
     for(int a=0;a<C.hp_retries;a++){
         long at=ptime+(a*(C.hp_burst_count+1));
         sleep_until(at);
-        if(is_imported_server_wgx(role)){
-            punch_round_imported_server_wgx(role,id,fam,peerkey,peer_ip,peer_port,wg_port,ct_src);
+        if(role=="server"){
+            punch_round_imported_server_wgx(id,fam,peerkey,peer_ip,peer_port,wg_port,ct_src);
         }else{
-            punch_round_shared_server_wg0(role,id,fam,peerkey,peer_ip,peer_port,lp,wg_port,ct_src);
+            punch_round_shared_server_wg0(fam,peer_ip,peer_port,lp,wg_port,ct_src);
         }
         std::this_thread::sleep_for(std::chrono::seconds(1));
     }
