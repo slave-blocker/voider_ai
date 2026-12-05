@@ -222,7 +222,7 @@ static int tundup_model(){
     want(sftp.find("10-voider-security.conf")!=std::string::npos&&
          sftp.find("PasswordAuthentication no")!=std::string::npos&&
          sftp.find("KbdInteractiveAuthentication no")!=std::string::npos&&
-         sftp.find("sshd -T | grep -qx 'passwordauthentication no'")!=std::string::npos&&
+         sftp.find("global[\"passwordauthentication\"]!=\"no\"")!=std::string::npos&&
          sftp.find("Match all")!=std::string::npos,
          "installer enforces and validates global key-only SSH policy");
     want(sync.find("slot-put")==std::string::npos&&sync.find("slot-get")==std::string::npos&&

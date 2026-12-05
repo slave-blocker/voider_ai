@@ -4,6 +4,9 @@
 #include <cstdlib>
 #include <cstdio>
 #include <array>
+#include <algorithm>
+#include <cctype>
+#include <map>
 #include <sstream>
 #include <iterator>
 #include <vector>
@@ -427,6 +430,40 @@ static int publish_identity(){
     write_file(C.sftp_host_pub,onion+" "+hostpub+"\n",0644);
     return fs::is_regular_file(C.node_onion)&&fs::is_regular_file(C.sftp_host_pub)?0:2;
 }
+// OpenSSH versions differ in how they capitalize directive names in sshd -T.
+static std::map<std::string,std::string> sshd_settings(const std::string& dump){
+    std::map<std::string,std::string> settings;
+    std::istringstream lines(dump);
+    std::string line;
+    while(std::getline(lines,line)){
+        auto split=line.find(' ');
+        if(split==std::string::npos)continue;
+        std::string name=line.substr(0,split);
+        std::transform(name.begin(),name.end(),name.begin(),
+                       [](unsigned char ch){return std::tolower(ch);});
+        settings.emplace(name,line.substr(split+1));
+    }
+    return settings;
+}
+
+static int verify_sshd_policy(const std::string& global_dump,const std::string& mailbox_dump){
+    auto global=sshd_settings(global_dump);
+    if(global["usepam"]!="yes")return 15;
+    if(global["passwordauthentication"]!="no")return 4;
+    if(global["kbdinteractiveauthentication"]!="no")return 5;
+    if(global["allowtcpforwarding"]!="no")return 6;
+    if(global["authenticationmethods"]!="publickey")return 7;
+    if(global["authorizedkeysfile"]!=C.admin_auth_keys)return 8;
+    if(global["permitrootlogin"]!="prohibit-password"&&global["permitrootlogin"]!="without-password")return 9;
+    if(global["maxstartups"]!="8:30:16")return 10;
+    if(global["persourcemaxstartups"]!="8")return 11;
+    auto mailbox=sshd_settings(mailbox_dump);
+    if(mailbox["maxsessions"]!="1")return 12;
+    if(mailbox["forcecommand"].rfind("internal-sftp ",0)!=0)return 13;
+    if(mailbox["authorizedkeysfile"].rfind(C.mailbox_key_dir+"/",0)!=0)return 14;
+    return 0;
+}
+
 static int apply(){
     if(access("/usr/sbin/sshd.pam",X_OK)||
        access("/usr/lib/security/pam_limits.so",R_OK))return 15;
@@ -438,19 +475,10 @@ static int apply(){
     setup_limits();
     setup_sshd();
     if(run("/usr/sbin/sshd.pam -t")) return 3;
-    if(run("/usr/sbin/sshd.pam -T | grep -qx 'usepam yes'"))return 15;
-    if(run("/usr/sbin/sshd.pam -T | grep -qx 'passwordauthentication no'")) return 4;
-    if(run("/usr/sbin/sshd.pam -T | grep -qx 'kbdinteractiveauthentication no'")) return 5;
-    if(run("/usr/sbin/sshd.pam -T | grep -qx 'allowtcpforwarding no'")) return 6;
-    if(run("/usr/sbin/sshd.pam -T | grep -qx 'authenticationmethods publickey'")) return 7;
-    if(run("/usr/sbin/sshd.pam -T | grep -qx 'authorizedkeysfile "+C.admin_auth_keys+"'")) return 8;
-    if(run("/usr/sbin/sshd.pam -T | grep -Eq '^permitrootlogin (prohibit-password|without-password)$'")) return 9;
-    if(run("/usr/sbin/sshd.pam -T | grep -qx 'maxstartups 8:30:16'"))return 10;
-    if(run("/usr/sbin/sshd.pam -T | grep -qx 'persourcemaxstartups 8'"))return 11;
-    std::string context=" -C user=vmc002,host=localhost,addr=127.0.0.1";
-    if(run("/usr/sbin/sshd.pam -T"+context+" | grep -qx 'maxsessions 1'"))return 12;
-    if(run("/usr/sbin/sshd.pam -T"+context+" | grep -q '^forcecommand internal-sftp '"))return 13;
-    if(run("/usr/sbin/sshd.pam -T"+context+" | grep -q '^authorizedkeysfile "+C.mailbox_key_dir+"/'"))return 14;
+    auto global_dump=cap("/usr/sbin/sshd.pam -T");
+    auto mailbox_dump=cap("/usr/sbin/sshd.pam -T -C user=vmc002,host=localhost,addr=127.0.0.1");
+    int rc=verify_sshd_policy(global_dump,mailbox_dump);
+    if(rc)return rc;
     setup_tor();
     run("rc-service sshd restart 2>/dev/null || /etc/init.d/sshd restart 2>/dev/null || true");
     return 0;
@@ -470,6 +498,8 @@ static int selftest(){
     C.mailbox_key_dir=(work/"certs/mailboxes").string();
     int cases=0,failures=0,slot=7;
     auto want=[&](bool ok){cases++;if(!ok)failures++;};
+    auto settings=sshd_settings("UsePAM yes\nAuthorizedKeysFile /Test/Keys\n");
+    want(settings["usepam"]=="yes"&&settings["authorizedkeysfile"]=="/Test/Keys");
     std::string expired="vmc002:!:0:0:99999:7:::";
     std::string ready="vmc002:NP::0:99999:7:::";
     want(ready_mailbox_shadow_line(expired)==ready&&
