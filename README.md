@@ -139,6 +139,8 @@ Start with a factory-reset phone and plug it into the appliance’s phone Ethern
 Voider expects the phone to use SIP port `5060`. The appliance UI currently
 offers no setting to change that port.
 
+[Browse wired phone candidates by brand and model (PDF)](docs/phones/direct-ip-phones.pdf).
+
 ## Build and flash
 
 Flash [Alpine 3.25.0 for 64-bit Raspberry Pi](https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/aarch64/alpine-rpi-3.25.0-aarch64.img) to the harness microSD card.

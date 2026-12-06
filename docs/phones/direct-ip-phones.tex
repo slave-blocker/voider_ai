@@ -1,0 +1,79 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=20mm]{geometry}
+\usepackage{array,booktabs,tabularx}
+\usepackage{xcolor}
+\definecolor{linkblue}{HTML}{185378}
+\usepackage[colorlinks=true,urlcolor=linkblue,pdftitle={Wired phones for Voider},
+  pdfsubject={Ethernet phones with direct IP calling}]{hyperref}
+\urlstyle{same}
+\renewcommand{\familydefault}{\sfdefault}
+\setlength{\parindent}{0pt}
+\pagestyle{empty}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\begin{document}
+{\fontsize{25}{29}\selectfont\bfseries Wired phones for Voider\par}
+\vspace{3mm}
+Each model has an Ethernet port for the cable to Voider and supports direct IP calling.
+
+\vspace{3mm}
+The \textbf{Grandstream GXP1610} has been tested with Voider. The
+\href{https://www.yealink.com/en/product-detail/ip-phone-t53}{\textbf{Yealink SIP-T53}}
+exchanged calls with a GXP1610 on a local network. Compatibility through
+Voider is still unconfirmed for the T53 and the other candidates below.
+
+\vspace{5mm}
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\linewidth}{@{}L{33mm} Y L{37mm}@{}}
+\toprule
+\textbf{Brand} & \textbf{Ethernet desk phones} & \textbf{Product or seller} \\
+\midrule
+Akuvox & R49G Guard Phone &
+  \href{https://akuvox.com/ProductsDisp.aspx?pid=48}{Akuvox R49G} \\
+\addlinespace[2.2mm]
+Alcatel-Lucent Enterprise & H2, H2P &
+  \href{https://www.al-enterprise.com/en/products/devices/ale-sip-deskphones}{ALE desk phones} \\
+\addlinespace[2.2mm]
+ATCOM & A10, A11, A10W, A11W &
+  \href{https://www.atcom.cn/products_all_a103.html}{ATCOM A1 series} \\
+\addlinespace[2.2mm]
+Escene & ES205, ES282-PC &
+  \href{https://www.iphonik.com/products.html}{iPhonik} \\
+\addlinespace[2.2mm]
+Fanvil & X1, X2C, X2P, X3S, X3U, X4, X4U, X5S, X5U, X6, X6U,
+  X7, X7C, X7A, X210, X210i, C600 &
+  \href{https://www.fanvil.com/products/p1/x/}{Fanvil X series}\newline
+  \href{https://www.fanvil.com/products/p1/xu/}{Fanvil XU series}\newline
+  \href{https://fanvil.com/products/p8/index.html}{Older Fanvil phones} \\
+\addlinespace[2.2mm]
+Flyingvoice & FIP11C, FIP11CP &
+  \href{https://www.flyingvoice.com/products/iptelephone/fip11c.html}{Flyingvoice FIP11C/P} \\
+\addlinespace[2.2mm]
+Htek & UC902SP, UC923U, UC926U V2 &
+  \href{https://www.htek.com/product-list/uc900-series-ip-phones/}{Htek UC900 series} \\
+\addlinespace[2.2mm]
+Mitel & 5220 Dual Mode, 5224 Dual Mode, 5235 Dual Mode,
+  5330, 5340, Navigator (SIP mode) &
+  \href{https://www.mitel.com/partners/partner-locator}{Mitel partners}\newline
+  \href{https://www.officephoneshop.com/mitel-business-phones/}{Office Phone Shop} \\
+\addlinespace[2.2mm]
+Poly (Polycom) & VVX 150, VVX 250, VVX 350, VVX 450
+  (Poly UC Software, OpenSIP) &
+  \href{https://www.hp.com/us-en/poly/phones/desk-phones.html}{HP Poly desk phones} \\
+\addlinespace[2.2mm]
+Sangoma & s300, s405, s500, s705 &
+  \href{https://sangoma.com/partners/hardware-distributor/}{Sangoma distributors} \\
+\addlinespace[2.2mm]
+Snom & D715, D717, D735, D785, D785N &
+  \href{https://www.snom.com/en/products/desk-phones/d7xx/}{Snom D7xx series}\newline
+  \href{https://www.snom.com/en/partner/distributor-finder/}{Snom distributors} \\
+\addlinespace[2.2mm]
+Yealink & SIP-T31P, SIP-T33G, SIP-T46U, SIP-T53, SIP-T54W &
+  \href{https://www.yealink.com/en/product-list/ip-phone}{Yealink desk phones} \\
+\bottomrule
+\end{tabularx}
+\end{document}
