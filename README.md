@@ -60,7 +60,10 @@ as if they were on the same LAN.
   coordinator trims logs above 256 KiB to approximately the newest 64 KiB
   while preserving the open file inode. Reboot clears these logs.
 
-- **Integrity:** the device checks the complete raw BOOT and SYSTEM partitions.
+- **Integrity:** new installations seal the card's 512-byte master boot record
+  (MBR) and the complete raw BOOT and SYSTEM partitions. Each startup checks
+  all three. Earlier installations keep their original BOOT and SYSTEM seal.
+  USB backups use the combined digest from the installation that created them.
   The human STATE check covers the internal manifest and deterministic saved
   STATE archive. Compare the displayed fingerprint with your trusted record;
   Internet and calls stay off until both checks pass. After an intentional

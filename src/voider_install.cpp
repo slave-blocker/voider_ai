@@ -449,8 +449,11 @@ static int finalize_identity_and_state(bool fresh){
         }
         rc=run_or_fail("/usr/local/sbin/voider-sftp-setup publish-identity >/run/voider/last-sftp-setup 2>&1","SFTP identity publication");
         if(rc) return rc;
-        write_file(installed_marker,"VOIDER_INSTALL_COMPLETE=1\n",0600);
     }
+    // Pin the manifest version on SYSTEM before freeze makes it read-only.
+    const std::string marker="VOIDER_INSTALL_COMPLETE=1\nINTEGRITY_SCHEMA=2\n";
+    write_file(installed_marker,marker,0600);
+    if(read_file(installed_marker)!=marker)return 60;
     rc=seal_fstab();
     if(rc) return rc;
     install_status("INSTALLING","VERIFYING CONFIGURATION",72);

@@ -106,10 +106,10 @@ static int appliance_model(){
     want(boot.find("blockdev --setro")!=std::string::npos&&boot.find("Only safe power-off is permitted")!=std::string::npos&&
          boot.find("STATE=failure\\n")!=std::string::npos&&boot.find("FAILURE=")!=std::string::npos,
          "BOOT and SYSTEM become read-only early and every failure closes the appliance with UI status");
-    want(integrity.find("VOIDER_INTEGRITY_1")!=std::string::npos&&integrity.find("BOOT_SHA256")!=std::string::npos&&
+    want(integrity.find("VOIDER_INTEGRITY_2")!=std::string::npos&&integrity.find("MBR_SHA256")!=std::string::npos&&integrity.find("BOOT_SHA256")!=std::string::npos&&
          integrity.find("SYSTEM_SHA256")!=std::string::npos&&integrity.find("COMBINED_SHA256")!=std::string::npos&&
          integrity.find("VOIDER-EXTERNAL-STATE-FINGERPRINT-V1")!=std::string::npos,
-         "versioned manifest and external STATE fingerprint cover BOOT then SYSTEM");
+         "versioned manifest and external STATE fingerprint cover MBR, BOOT and SYSTEM");
     want(ui.find("FBIOGET_FSCREENINFO")!=std::string::npos&&
          ui.find("--display-probe")!=std::string::npos&&ui.find("static constexpr int W=320,H=240")!=std::string::npos&&
          ui.find("/proc/device-tree/hat/product")!=std::string::npos,

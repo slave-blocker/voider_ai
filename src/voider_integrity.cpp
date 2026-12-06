@@ -1,5 +1,5 @@
-// voider-integrity: BOOT + SYSTEM internal proof and human STATE fingerprint.
-// BOOT and SYSTEM are raw-partition anchors. STATE is fingerprinted from the
+// voider-integrity: MBR + BOOT + SYSTEM internal proof and human STATE fingerprint.
+// The MBR is sector zero of the partitions' shared parent. STATE is fingerprinted from the
 // complete internal manifest and deterministic curated state, then judged by a human.
 
 #include <array>
@@ -34,8 +34,6 @@ using vu::shq;
 
 namespace fs=std::filesystem;
 static Cfg C;
-static constexpr const char* MANIFEST_FORMAT="VOIDER_INTEGRITY_1";
-static constexpr const char* INTERNAL_DOMAIN="VOIDER-INTERNAL-SYSTEM-DIGEST-V1\n";
 static constexpr const char* EXTERNAL_DOMAIN="VOIDER-EXTERNAL-STATE-FINGERPRINT-V1\n";
 static std::string status_path(){const char*p=getenv("VOIDER_INTEGRITY_STATUS");return p&&*p?p:"/run/voider/integrity.status";}
 
@@ -69,7 +67,17 @@ static std::string short_code(const std::string&hex){
     for(unsigned char ch:raw){acc=(acc<<8)|ch;bits+=8;while(bits>=5&&out.size()<20){bits-=5;out.push_back(alphabet[(acc>>bits)&31]);}}
     std::string grouped;for(size_t i=0;i<out.size();i++){if(i&&i%4==0)grouped+='-';grouped+=out[i];}return grouped;
 }
-static std::string internal_digest(const std::string&boot,const std::string&system){return sha_string(std::string(INTERNAL_DOMAIN)+"BOOT_SHA256="+boot+"\nSYSTEM_SHA256="+system+"\n");}
+static std::string mbr_digest(const std::string&disk){
+    std::ifstream input(disk,std::ios::binary);
+    std::string sector(512,'\0');
+    if(!input.read(sector.data(),sector.size()))return "";
+    return sha_string(sector);
+}
+static std::string internal_digest(const std::string&mbr,const std::string&boot,const std::string&system){
+    const std::string prefix=mbr.empty()?"VOIDER-INTERNAL-SYSTEM-DIGEST-V1\n":
+        "VOIDER-INTERNAL-SYSTEM-DIGEST-V2\nMBR_SHA256="+mbr+"\n";
+    return sha_string(prefix+"BOOT_SHA256="+boot+"\nSYSTEM_SHA256="+system+"\n");
+}
 
 struct Layout{std::string parent,ptuuid,boot,system,state,boot_uuid,system_uuid,state_uuid,boot_label,system_label,state_label;unsigned long long boot_size=0,system_size=0,state_size=0;};
 static std::string bylabel(const std::string&label){std::string p="/dev/disk/by-label/"+label;if(fs::exists(p))return cap("readlink -f "+shq(p));return cap("blkid -L "+shq(label)+" 2>/dev/null");}
@@ -87,17 +95,25 @@ static bool production_layout(Layout&l,std::string&why){
     l.ptuuid=prop(l.parent,"PTUUID");l.boot_uuid=prop(l.boot,"UUID");l.system_uuid=prop(l.system,"UUID");l.state_uuid=prop(l.state,"UUID");l.boot_label=prop(l.boot,"LABEL");l.system_label=prop(l.system,"LABEL");l.state_label=prop(l.state,"LABEL");l.boot_size=byte_size(l.boot);l.system_size=byte_size(l.system);l.state_size=byte_size(l.state);
     if(l.boot_label!="BOOT"||l.system_label!="SYSTEM"||l.state_label!="STATE"){why="partition labels are not BOOT, SYSTEM, STATE";return false;}if(l.ptuuid.empty()||l.boot_uuid.empty()||l.system_uuid.empty()||l.state_uuid.empty()||!l.boot_size||!l.system_size||!l.state_size){why="layout identity is incomplete";return false;}return true;
 }
-static std::string manifest_body(const Layout&l,const std::string&boot,const std::string&system){
-    std::ostringstream o;o<<"FORMAT="<<MANIFEST_FORMAT<<"\nINTEGRITY_SCHEMA=1\nLAYOUT_SCHEMA=1\nPARENT_PTUUID="<<l.ptuuid<<"\n"
-      <<"BOOT_PARTITION=1\nBOOT_LABEL="<<l.boot_label<<"\nBOOT_UUID="<<l.boot_uuid<<"\nBOOT_SIZE_BYTES="<<l.boot_size<<"\nBOOT_SHA256="<<boot<<"\n"
+static std::string manifest_body(const Layout&l,const std::string&mbr,const std::string&boot,const std::string&system){
+    const int version=mbr.empty()?1:2;
+    std::ostringstream o;o<<"FORMAT=VOIDER_INTEGRITY_"<<version<<"\nINTEGRITY_SCHEMA="<<version<<"\nLAYOUT_SCHEMA=1\nPARENT_PTUUID="<<l.ptuuid<<"\n";
+    if(!mbr.empty())o<<"MBR_SHA256="<<mbr<<"\n";
+    o<<"BOOT_PARTITION=1\nBOOT_LABEL="<<l.boot_label<<"\nBOOT_UUID="<<l.boot_uuid<<"\nBOOT_SIZE_BYTES="<<l.boot_size<<"\nBOOT_SHA256="<<boot<<"\n"
       <<"SYSTEM_PARTITION=2\nSYSTEM_LABEL="<<l.system_label<<"\nSYSTEM_UUID="<<l.system_uuid<<"\nSYSTEM_SIZE_BYTES="<<l.system_size<<"\nSYSTEM_SHA256="<<system<<"\n"
-      <<"STATE_PARTITION=3\nSTATE_LABEL="<<l.state_label<<"\nSTATE_UUID="<<l.state_uuid<<"\nSTATE_SIZE_BYTES="<<l.state_size<<"\nCOMBINED_DIGEST_VERSION=1\nCOMBINED_SHA256="<<internal_digest(boot,system)<<"\n";return o.str();
+      <<"STATE_PARTITION=3\nSTATE_LABEL="<<l.state_label<<"\nSTATE_UUID="<<l.state_uuid<<"\nSTATE_SIZE_BYTES="<<l.state_size<<"\nCOMBINED_DIGEST_VERSION="<<version<<"\nCOMBINED_SHA256="<<internal_digest(mbr,boot,system)<<"\n";return o.str();
 }
 static std::map<std::string,std::string> parse_manifest(const std::string&body){std::map<std::string,std::string>m;std::istringstream s(body);std::string line;while(std::getline(s,line)){auto at=line.find('=');if(at==std::string::npos||at==0||m.count(line.substr(0,at)))return {};m[line.substr(0,at)]=line.substr(at+1);}return m;}
 static bool canonical_manifest(const std::string&body,std::map<std::string,std::string>&m){
-    m=parse_manifest(body);if(m["FORMAT"]!=MANIFEST_FORMAT||m["INTEGRITY_SCHEMA"]!="1"||m["LAYOUT_SCHEMA"]!="1"||m["BOOT_PARTITION"]!="1"||m["SYSTEM_PARTITION"]!="2"||m["STATE_PARTITION"]!="3"||m["COMBINED_DIGEST_VERSION"]!="1"||!hex64(m["BOOT_SHA256"])||!hex64(m["SYSTEM_SHA256"])||!hex64(m["COMBINED_SHA256"]))return false;
+    m=parse_manifest(body);
+    std::string mbr;
+    if(m["FORMAT"]=="VOIDER_INTEGRITY_2"){
+        mbr=m["MBR_SHA256"];
+        if(!hex64(mbr))return false;
+    }else if(m["FORMAT"]!="VOIDER_INTEGRITY_1")return false;
+    if(!hex64(m["BOOT_SHA256"])||!hex64(m["SYSTEM_SHA256"])||!hex64(m["COMBINED_SHA256"]))return false;
     Layout l;l.ptuuid=m["PARENT_PTUUID"];l.boot_label=m["BOOT_LABEL"];l.boot_uuid=m["BOOT_UUID"];l.boot_size=strtoull(m["BOOT_SIZE_BYTES"].c_str(),nullptr,10);l.system_label=m["SYSTEM_LABEL"];l.system_uuid=m["SYSTEM_UUID"];l.system_size=strtoull(m["SYSTEM_SIZE_BYTES"].c_str(),nullptr,10);l.state_label=m["STATE_LABEL"];l.state_uuid=m["STATE_UUID"];l.state_size=strtoull(m["STATE_SIZE_BYTES"].c_str(),nullptr,10);
-    return body==manifest_body(l,m["BOOT_SHA256"],m["SYSTEM_SHA256"])&&m["COMBINED_SHA256"]==internal_digest(m["BOOT_SHA256"],m["SYSTEM_SHA256"]);
+    return body==manifest_body(l,mbr,m["BOOT_SHA256"],m["SYSTEM_SHA256"]);
 }
 static std::string external_fingerprint(const std::string&manifest,const std::string&state){
     std::map<std::string,std::string>m;if(!canonical_manifest(manifest,m))return "";if(!hex64(state))return "";std::ostringstream o;
@@ -110,7 +126,9 @@ static void status(const std::string&state,const std::string&phase,int progress,
     atomic_write(status_path(),body.str());
 }
 static std::map<std::string,std::string> recognition(const std::map<std::string,std::string>&m,const std::string&state=""){
-    std::map<std::string,std::string>x={{"BOOT_SHA256",m.at("BOOT_SHA256")},{"BOOT_CODE",short_code(m.at("BOOT_SHA256"))},{"SYSTEM_SHA256",m.at("SYSTEM_SHA256")},{"SYSTEM_CODE",short_code(m.at("SYSTEM_SHA256"))},{"COMBINED_SHA256",m.at("COMBINED_SHA256")},{"COMBINED_CODE",short_code(m.at("COMBINED_SHA256"))}};if(!state.empty()){x["EXTERNAL_STATE_SHA256"]=state;x["EXTERNAL_STATE_CODE"]=short_code(state);}return x;
+    std::map<std::string,std::string>x={{"BOOT_SHA256",m.at("BOOT_SHA256")},{"BOOT_CODE",short_code(m.at("BOOT_SHA256"))},{"SYSTEM_SHA256",m.at("SYSTEM_SHA256")},{"SYSTEM_CODE",short_code(m.at("SYSTEM_SHA256"))},{"COMBINED_SHA256",m.at("COMBINED_SHA256")},{"COMBINED_CODE",short_code(m.at("COMBINED_SHA256"))}};
+    if(m.count("MBR_SHA256"))x["MBR_SHA256"]=m.at("MBR_SHA256");
+    if(!state.empty()){x["EXTERNAL_STATE_SHA256"]=state;x["EXTERNAL_STATE_CODE"]=short_code(state);}return x;
 }
 static void publish_current_state(const std::string&fingerprint){
     if(!hex64(fingerprint))return;
@@ -134,13 +152,30 @@ static bool layout_matches(const Layout&l,const std::map<std::string,std::string
     for(const auto&x:checks)if(m.at(x.first)!=x.second){why=x.first+" expected "+m.at(x.first)+" got "+x.second;return false;}
     return true;
 }
-static int verify_paths(const std::string&boot_path,const std::string&system_path,const std::string&manifest_path,const Layout* production){
-    std::string body=read_file(manifest_path);std::map<std::string,std::string>m;if(!canonical_manifest(body,m)){status("failure","MANIFEST",0,"integrity manifest invalid");std::cerr<<"INTEGRITY_FAILURE MANIFEST invalid\n";return 20;}
+static int verify_paths(const std::string&disk,const std::string&boot_path,const std::string&system_path,
+                        const std::string&manifest_path,const Layout* production,bool allow_legacy){
+    std::string body=read_file(manifest_path);std::map<std::string,std::string>m;
+    if(!canonical_manifest(body,m)||(!allow_legacy&&!m.count("MBR_SHA256"))){
+        status("failure","MANIFEST",0,"integrity manifest invalid");
+        std::cerr<<"INTEGRITY_FAILURE MANIFEST invalid\n";return 20;
+    }
     if(production){std::string why;if(!layout_matches(*production,m,why)){status("failure","LAYOUT",0,why,recognition(m));std::cerr<<"INTEGRITY_FAILURE LAYOUT "<<why<<"\n";return 21;}}
-    auto extra=recognition(m);unsigned long long last=~0ull;status("calculating","BOOT",0,"",extra);
+    auto extra=recognition(m);
+    std::string mbr;
+    if(m.count("MBR_SHA256")){
+        status("calculating","MBR",0,"",extra);
+        mbr=mbr_digest(disk);
+        if(mbr!=m.at("MBR_SHA256")){
+            const char* why=mbr.empty()?"MBR read failed":"MBR digest mismatch";
+            extra["MBR_CURRENT_SHA256"]=mbr;
+            status("failure","MBR",0,why,extra);
+            std::cerr<<"INTEGRITY_FAILURE "<<why<<"\n";return 26;
+        }
+    }
+    unsigned long long last=~0ull;status("calculating","BOOT",0,"",extra);
     std::string bh=sha_file(boot_path,[&](auto d,auto t){unsigned p=t?d*100/t:0;if(p!=last){last=p;status("calculating","BOOT",(int)p,"",extra);}});if(bh!=m["BOOT_SHA256"]){extra["BOOT_CURRENT_SHA256"]=bh;status("failure","BOOT",100,"BOOT digest mismatch",extra);std::cerr<<"INTEGRITY_FAILURE BOOT digest mismatch\n";return 22;}
     last=~0ull;status("calculating","SYSTEM",0,"",extra);std::string sh=sha_file(system_path,[&](auto d,auto t){unsigned p=t?d*100/t:0;if(p!=last){last=p;status("calculating","SYSTEM",(int)p,"",extra);}});if(sh!=m["SYSTEM_SHA256"]){extra["SYSTEM_CURRENT_SHA256"]=sh;status("failure","SYSTEM",100,"SYSTEM digest mismatch",extra);std::cerr<<"INTEGRITY_FAILURE SYSTEM digest mismatch\n";return 23;}
-    std::string combined=internal_digest(bh,sh);if(combined!=m["COMBINED_SHA256"]){status("failure","COMBINED",100,"combined SYSTEM digest mismatch",extra);return 24;}
+    std::string combined=internal_digest(mbr,bh,sh);if(combined!=m["COMBINED_SHA256"]){status("failure","COMBINED",100,"combined SYSTEM digest mismatch",extra);return 24;}
     std::string efp=external_fingerprint(body,sha_file(C.state_tar));if(production&&!hex64(efp)){status("failure","STATE",100,"external STATE fingerprint unavailable",extra);return 25;}if(!efp.empty()){extra["EXTERNAL_STATE_SHA256"]=efp;extra["EXTERNAL_STATE_CODE"]=short_code(efp);}status("match","COMPLETE",100,"",extra);std::cout<<"INTERNAL_SYSTEM_MATCH\n";for(const auto&x:extra)std::cout<<x.first<<" "<<x.second<<"\n";return 0;
 }
 
@@ -250,17 +285,48 @@ static int mark_updated(const std::string&reason){
 }
 static int freeze(){
     Layout l;std::string why;if(!production_layout(l,why)){std::cerr<<"INTEGRITY_SEAL_ERROR "<<why<<"\n";return 40;}run("sync");if(run("mount -o remount,ro /boot")||run("mount -o remount,ro /")){std::cerr<<"INTEGRITY_SEAL_ERROR BOOT or SYSTEM not read-only\n";return 41;}
-    std::string bo=","+cap("findmnt -n -o OPTIONS /boot")+",",so=","+cap("findmnt -n -o OPTIONS /")+",";if(bo.find(",ro,")==std::string::npos||so.find(",ro,")==std::string::npos)return 42;run("blockdev --setro "+shq(l.boot));run("blockdev --setro "+shq(l.system));std::cout<<"HASHING BOOT\n";std::string bh=sha_file(l.boot);std::cout<<"HASHING SYSTEM\n";std::string sh=sha_file(l.system);if(!hex64(bh)||!hex64(sh))return 43;
-    std::string body=manifest_body(l,bh,sh);run("mount -o remount,rw "+shq(C.state_mount)+" 2>/dev/null || true");atomic_write(C.integrity_manifest,body);atomic_write(C.integrity_freeze_meta,"MODEL=BOOT_ro_SYSTEM_ro_STATE_curated_RAM_runtime\nNO_INSTALLED_APKOVL=1\n");run("sync");run("mount -o remount,ro "+shq(C.state_mount)+" 2>/dev/null || true");
+    std::string bo=","+cap("findmnt -n -o OPTIONS /boot")+",",so=","+cap("findmnt -n -o OPTIONS /")+",";if(bo.find(",ro,")==std::string::npos||so.find(",ro,")==std::string::npos)return 42;run("blockdev --setro "+shq(l.boot));run("blockdev --setro "+shq(l.system));
+    const std::string mbr=mbr_digest(l.parent);
+    if(!hex64(mbr)){std::cerr<<"INTEGRITY_SEAL_ERROR cannot read MBR\n";return 43;}
+    std::cout<<"HASHING BOOT\n";std::string bh=sha_file(l.boot);std::cout<<"HASHING SYSTEM\n";std::string sh=sha_file(l.system);if(!hex64(bh)||!hex64(sh))return 43;
+    std::string body=manifest_body(l,mbr,bh,sh);run("mount -o remount,rw "+shq(C.state_mount)+" 2>/dev/null || true");atomic_write(C.integrity_manifest,body);atomic_write(C.integrity_freeze_meta,"MODEL=BOOT_ro_SYSTEM_ro_STATE_curated_RAM_runtime\nNO_INSTALLED_APKOVL=1\n");run("sync");run("mount -o remount,ro "+shq(C.state_mount)+" 2>/dev/null || true");
     std::map<std::string,std::string>m;canonical_manifest(body,m);std::string fp=external_fingerprint(body,sha_file(C.state_tar));auto x=recognition(m,fp);for(const auto&e:x)std::cout<<e.first<<" "<<e.second<<"\n";if(hex64(fp))atomic_write("/run/voider/state-updated.status","STATE=updated\nREASON=INSTALLATION\nEXTERNAL_STATE_SHA256="+fp+"\nEXTERNAL_STATE_CODE="+short_code(fp)+"\n");return hex64(fp)?0:44;
 }
 static int stateprint(){std::string body=read_file(C.integrity_manifest),fp=external_fingerprint(body,sha_file(C.state_tar));std::map<std::string,std::string>m;if(!canonical_manifest(body,m)||!hex64(fp)){std::cerr<<"INTEGRITY_ERROR fingerprint unavailable\n";return 50;}auto x=recognition(m,fp);std::cout<<"INTERNAL SYSTEM\nBOOT "<<x["BOOT_CODE"]<<"\nSYSTEM "<<x["SYSTEM_CODE"]<<"\nCOMBINED "<<x["COMBINED_CODE"]<<"\nEXTERNAL STATE\nSTATE "<<x["EXTERNAL_STATE_CODE"]<<"\nCOMPARE WITH YOUR COPY\n";for(const auto&e:x)if(e.first.find("SHA256")!=std::string::npos)std::cout<<e.first<<" "<<e.second<<"\n";return 0;}
-static int fixture_manifest(const std::string&boot,const std::string&system,const std::string&state,const std::string&out){Layout l;l.ptuuid="564f4944";l.boot_label="BOOT";l.boot_uuid="564F-4944";l.boot_size=byte_size(boot);l.system_label="SYSTEM";l.system_uuid="11111111-1111-4111-8111-111111111111";l.system_size=byte_size(system);l.state_label="STATE";l.state_uuid="22222222-2222-4222-8222-222222222222";l.state_size=byte_size(state);std::string bh=sha_file(boot),sh=sha_file(system);if(!hex64(bh)||!hex64(sh)||!l.state_size)return 60;atomic_write(out,manifest_body(l,bh,sh));return 0;}
+static int fixture_manifest(const std::string&boot,const std::string&system,const std::string&state,
+                            const std::string&out,const std::string&disk){
+    Layout l;
+    l.ptuuid="564f4944";l.boot_label="BOOT";l.boot_uuid="564F-4944";l.boot_size=byte_size(boot);
+    l.system_label="SYSTEM";l.system_uuid="11111111-1111-4111-8111-111111111111";l.system_size=byte_size(system);
+    l.state_label="STATE";l.state_uuid="22222222-2222-4222-8222-222222222222";l.state_size=byte_size(state);
+    const std::string bh=sha_file(boot),sh=sha_file(system);
+    const std::string mbr=disk.empty()?"":mbr_digest(disk);
+    if(!hex64(bh)||!hex64(sh)||!l.state_size||(!disk.empty()&&!hex64(mbr)))return 60;
+    atomic_write(out,manifest_body(l,mbr,bh,sh));return 0;
+}
 int main(int ac,char**av){
-    C=cfg();std::string cmd=ac>1?av[1]:"status";if(cmd=="freeze")return freeze();if(cmd=="verify"){Layout l;std::string why;if(!production_layout(l,why)){status("failure","LAYOUT",0,why);std::cerr<<"INTEGRITY_FAILURE LAYOUT "<<why<<"\n";return 21;}return verify_paths(l.boot,l.system,C.integrity_manifest,&l);}if(cmd=="state-load")return state_load();if(cmd=="state-restore"&&ac==3)return state_restore(av[2]);if(cmd=="state-commit")return state_commit(ac>2?trim(av[2]):"");if(cmd=="mark-updated"&&ac>2)return mark_updated(trim(av[2]));if(cmd=="stateprint"||cmd=="status")return stateprint();
+    C=cfg();
+    std::string cmd=ac>1?av[1]:"status";
+    if(cmd=="freeze")return freeze();
+    if(cmd=="verify"){
+        Layout l;
+        std::string why;
+        if(!production_layout(l,why)){
+            status("failure","LAYOUT",0,why);
+            std::cerr<<"INTEGRITY_FAILURE LAYOUT "<<why<<"\n";return 21;
+        }
+        // Only a pre-MBR installation marker on sealed SYSTEM permits a v1 manifest on STATE.
+        const bool legacy=read_file("/etc/voider/.installed")=="VOIDER_INSTALL_COMPLETE=1\n";
+        return verify_paths(l.parent,l.boot,l.system,C.integrity_manifest,&l,legacy);
+    }
+    if(cmd=="state-load")return state_load();
+    if(cmd=="state-restore"&&ac==3)return state_restore(av[2]);
+    if(cmd=="state-commit")return state_commit(ac>2?trim(av[2]):"");
+    if(cmd=="mark-updated"&&ac>2)return mark_updated(trim(av[2]));
+    if(cmd=="stateprint"||cmd=="status")return stateprint();
     if(cmd=="recognize"&&ac==3&&hex64(av[2]))return std::cout<<short_code(av[2])<<"\n",0;
-    if(cmd=="fixture-manifest"&&ac==6)return fixture_manifest(av[2],av[3],av[4],av[5]);
-    if(cmd=="fixture-verify"&&ac==5)return verify_paths(av[2],av[3],av[4],nullptr);
+    if(cmd=="fixture-manifest"&&(ac==6||ac==7))return fixture_manifest(av[2],av[3],av[4],av[5],ac==7?av[6]:"");
+    if(cmd=="fixture-verify"&&(ac==5||ac==6))return verify_paths(ac==6?av[5]:"",av[2],av[3],av[4],nullptr,ac==5);
     if(cmd=="fixture-external"&&ac==4){std::string fp=external_fingerprint(read_file(av[2]),sha_file(av[3]));if(!hex64(fp))return 61;std::cout<<fp<<"\n"<<short_code(fp)<<"\n";return 0;}
     if(cmd=="fixture-publish-current"&&ac==4){std::string fp=external_fingerprint(read_file(av[2]),sha_file(av[3]));if(!hex64(fp))return 61;publish_current_state(fp);return 0;}
     std::cerr<<"usage: voider-integrity freeze|verify|state-load|state-restore ARCHIVE|state-commit [REASON]|mark-updated REASON|stateprint|status|recognize SHA256\n";return 2;
