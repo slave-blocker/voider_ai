@@ -8,13 +8,13 @@ cat > "$tmp/probe" <<'PROBE'
 #!/bin/sh
 case "$(basename "$0") $*" in
     "ip netns exec netns42 "*) shift 3; exec "$@" ;;
-    "ping -I wg42 "*|"ping -I wg0 "*) exit 0 ;;
+    "ping -I wg42 "*|"ping -I wg0 "*) test "${PING:-up}" = up ;;
     "wg show "*" latest-handshakes") echo 'key 12345' ;;
-    "wg show "*" endpoints") echo "key [2001:db8::1]:$ENDPOINT_PORT" ;;
+    "wg show "*" endpoints") echo "key [2001:db9::1]:$ENDPOINT_PORT" ;;
     "ip6tables -w -t nat -C PREROUTING -i eth0 -p udp --dport 20095 -j REDIRECT --to-ports 51820")
         test "$RULE" = present ;;
-    "conntrack -L -f ipv6 -p udp -u ASSURED --reply-dst 2001:db8::1 --orig-port-dst 20095 --reply-port-src 51820 --reply-port-dst 39985")
-        test "$FLOW" = present && echo 'udp 17 119 src=2001:db8::1 dst=2001:db8::2 sport=51915 dport=20095 src=2001:db8::2 dst=2001:db8::1 sport=51820 dport=39985 [ASSURED]' ;;
+    "conntrack -L -f ipv6 -p udp -u ASSURED --reply-dst 2001:db9::1 --orig-port-dst 20095 --reply-port-src 51820 --reply-port-dst 39985")
+        test "$FLOW" = present && echo 'udp 17 119 src=2001:db9::1 dst=2001:db8::2 sport=51915 dport=20095 src=2001:db8::2 dst=2001:db9::1 sport=51820 dport=39985 [ASSURED]' ;;
     *) exit 1 ;;
 esac
 PROBE
@@ -40,6 +40,10 @@ int main(){
     setenv("ENDPOINT_PORT","20095",1);
     assert(wireguard_alive(peer,Method::Hole6));
 
+    paths=path_mask("direct6");
+    assert(!wireguard_alive(peer,Method::Direct6));
+    assert(!recover_wireguard(peer));
+    paths=path_mask("hp6");
     peer.role="client";peer.id=95;
     // The kernel remapped the original source port 51915 to 39985.
     setenv("ENDPOINT_PORT","39985",1);
@@ -50,6 +54,15 @@ int main(){
     assert(!wireguard_alive(peer,Method::Hole6));
     setenv("FLOW","present",1);
     assert(wireguard_alive(peer,Method::Hole6));
+
+    paths=path_mask("direct6");
+    setenv("RULE","missing",1);setenv("FLOW","missing",1);
+    assert(wireguard_alive(peer,Method::Direct6));
+    setenv("PING","down",1);
+    assert(!wireguard_alive(peer,Method::Direct6));
+    setenv("PING","up",1);
+    peer.remote.fields["PUB6"]="2001:db9::2";
+    assert(!wireguard_alive(peer,Method::Direct6));
 }
 CPP
 "${CXX:-c++}" -std=c++17 -Iinclude -Isrc "$tmp/test.cpp" -o "$tmp/test" -lcrypto -pthread

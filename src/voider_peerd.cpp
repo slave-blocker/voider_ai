@@ -302,13 +302,18 @@ static int method_family(Method method){
 static bool wireguard_path(const Peer& peer,Method method){
     std::string endpoint=wg_value(peer,"endpoints");
     if(endpoint_family(endpoint)!=method_family(method))return false;
-    if(method!=Method::Hole6)return true;
+    if(method!=Method::Hole6&&method!=Method::Direct6)return true;
     std::string remote_port=endpoint.substr(endpoint.rfind(':')+1);
+    std::string ip=endpoint.substr(1,endpoint.find("]:")-1);
+    if(method==Method::Direct6){
+        std::string advertised=peer.remote.get("PUB6");
+        if(!vwan6::global(ip)||(!advertised.empty()&&!vwan6::same_address(ip,advertised)))return false;
+        return peer.role=="client"||remote_port==peer.remote.get("WG6","51820");
+    }
     std::string punch=std::to_string(20000+peer.cert_slot);
     if(peer.role=="server")return remote_port==punch;
     // A configured rule can be idle while wg0 still talks Direct6. Check the
     // reply tuple as seen by wg0: NAT can also remap the peer's source port.
-    std::string ip=endpoint.substr(1,endpoint.find("]:")-1);
     return !cap("ip6tables -w -t nat -C PREROUTING -i "+shq(C.wan_if)+" -p udp --dport "+punch+
         " -j REDIRECT --to-ports 51820 >/dev/null 2>&1 && "
         "conntrack -L -f ipv6 -p udp -u ASSURED --reply-dst "+shq(ip)+" --orig-port-dst "+punch+
@@ -819,9 +824,10 @@ static void step(Peer& peer,LanDiscovery& lan){
         if(peer.role=="client")cap2_reply(peer);
         peer.next_action=now+std::chrono::seconds(5);
         bool healthy=tunnel_ping(peer,peer.selected==Method::Tor);
-        if(peer.selected==Method::Hole6&&!wireguard_path(peer,Method::Hole6)){
+        bool check_path=peer.selected==Method::Hole6||(peer.selected==Method::Direct6&&peer.role=="server");
+        if(check_path&&!wireguard_path(peer,peer.selected)){
+            log(peer,method_name(peer.selected)+" path lost; retrying transport");
             peer.selected=Method::None;peer.phase=Phase::Choose;peer.next_method=0;
-            log(peer,"HP6 path lost; retrying transport");
             return;
         }
         if(health_lost(peer.health_failures,healthy)){

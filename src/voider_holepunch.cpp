@@ -116,14 +116,25 @@ static std::string redirect_state_file(const std::string&role,const std::string&
 static void cleanup_wg0_redirect(const std::string&role,const std::string&id){
  // Only clients-of-us use shared wg0 REDIRECT. Imported-server wgX HP owns the
  // random listen port directly and has no REDIRECT to clean.
- if(role=="server")return;
+ if(role!="client")return;
  std::ifstream f(redirect_state_file(role,id));
  std::string fam;
  int hp_port=0,wg_port=0;
- if(f>>fam>>hp_port>>wg_port){
+ bool recorded=bool(f>>fam>>hp_port>>wg_port);
+ bool direct6=vta::available(C.transports_available,"direct6");
+ // The slot also identifies an orphaned HP6 rule during a switch to Direct6.
+ if(!recorded&&direct6){
+     fam="6";hp_port=stable_hp_port(role,id);wg_port=51820;
+ }
+ if(recorded||direct6){
      std::string tool=is6(fam)?"ip6tables":"iptables";
      run("while "+tool+" -w -t nat -D PREROUTING -i "+vu::shq(C.wan_if)+" -p udp --dport "+
          std::to_string(hp_port)+" -j REDIRECT --to-ports "+std::to_string(wg_port)+" 2>/dev/null; do :; done");
+     // Removing REDIRECT leaves its old UDP translations alive until timeout.
+     if(is6(fam)&&hp_port==stable_hp_port(role,id)&&wg_port==51820)
+         for(const auto& ip:vwan6::assigned(C.wan_if))
+             run("conntrack -D -p udp --orig-dst "+vu::shq(ip)+" --orig-port-dst "+std::to_string(hp_port)+
+                 " --reply-port-src 51820 2>/dev/null || true");
  }
  run("rm -f "+redirect_state_file(role,id)+" 2>/dev/null || true");
 }
