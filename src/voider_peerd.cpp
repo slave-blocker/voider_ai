@@ -302,22 +302,34 @@ static int method_family(Method method){
 static bool wireguard_path(const Peer& peer,Method method){
     std::string endpoint=wg_value(peer,"endpoints");
     if(endpoint_family(endpoint)!=method_family(method))return false;
-    if(method!=Method::Hole6&&method!=Method::Direct6)return true;
+    if(method==Method::Lan4||method==Method::Lan6)return true;
     std::string remote_port=endpoint.substr(endpoint.rfind(':')+1);
-    std::string ip=endpoint.substr(1,endpoint.find("]:")-1);
+    bool six=method_family(method)==AF_INET6;
+    std::string ip=six?endpoint.substr(1,endpoint.find("]:")-1):endpoint.substr(0,endpoint.rfind(':'));
+    std::string punch=std::to_string(20000+peer.cert_slot);
+    if(!six&&peer.role=="server"){
+        std::string direct=peer.remote.get("WG4","51820");
+        if(remote_port==direct||remote_port==punch)
+            return remote_port==(method==Method::Direct4?direct:punch);
+        // A router can choose a third source port. Only accept that ambiguity
+        // after actually trying this method with the advertised peer.
+        return peer.remote_attempted&&peer.proven_method==method&&ip==peer.remote.get("PUB4");
+    }
     if(method==Method::Direct6){
         std::string advertised=peer.remote.get("PUB6");
         if(!vwan6::global(ip)||(!advertised.empty()&&!vwan6::same_address(ip,advertised)))return false;
         return peer.role=="client"||remote_port==peer.remote.get("WG6","51820");
     }
-    std::string punch=std::to_string(20000+peer.cert_slot);
     if(peer.role=="server")return remote_port==punch;
-    // A configured rule can be idle while wg0 still talks Direct6. Check the
-    // reply tuple as seen by wg0: NAT can also remap the peer's source port.
-    return !cap("ip6tables -w -t nat -C PREROUTING -i "+shq(C.wan_if)+" -p udp --dport "+punch+
-        " -j REDIRECT --to-ports 51820 >/dev/null 2>&1 && "
-        "conntrack -L -f ipv6 -p udp -u ASSURED --reply-dst "+shq(ip)+" --orig-port-dst "+punch+
-        " --reply-port-src 51820 --reply-port-dst "+shq(remote_port)+" 2>/dev/null").empty();
+    // Match wg0's peer in the reply tuple, which can carry a remapped source port.
+    std::string flow=std::string("conntrack -L -f ")+(six?"ipv6":"ipv4")+
+        " -p udp -u ASSURED --reply-dst "+shq(ip)+" --orig-port-dst "+punch+
+        " --reply-port-src 51820 --reply-port-dst "+shq(remote_port)+" 2>/dev/null";
+    // A translation can outlive its rule. Require a successful, empty lookup.
+    if(method==Method::Direct4)return cap(flow+" && echo clear")=="clear";
+    std::string tool=six?"ip6tables":"iptables";
+    return !cap(tool+" -w -t nat -C PREROUTING -i "+shq(C.wan_if)+" -p udp --dport "+punch+
+        " -j REDIRECT --to-ports 51820 >/dev/null 2>&1 && "+flow).empty();
 }
 
 static std::string netns(const Peer& peer){return peer.role=="client"?"":"ip netns exec netns"+std::to_string(peer.id)+' ';}
@@ -824,7 +836,8 @@ static void step(Peer& peer,LanDiscovery& lan){
         if(peer.role=="client")cap2_reply(peer);
         peer.next_action=now+std::chrono::seconds(5);
         bool healthy=tunnel_ping(peer,peer.selected==Method::Tor);
-        bool check_path=peer.selected==Method::Hole6||(peer.selected==Method::Direct6&&peer.role=="server");
+        bool check_path=peer.selected==Method::Hole6||(peer.role=="server"&&
+            (peer.selected==Method::Direct6||peer.selected==Method::Direct4||peer.selected==Method::Hole4));
         if(check_path&&!wireguard_path(peer,peer.selected)){
             log(peer,method_name(peer.selected)+" path lost; retrying transport");
             peer.selected=Method::None;peer.phase=Phase::Choose;peer.next_method=0;

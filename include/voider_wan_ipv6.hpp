@@ -54,16 +54,18 @@ inline std::string validated(const std::string& status,
     return "";
 }
 
-inline std::vector<std::string> assigned(const std::string& iface){
+inline std::vector<std::string> assigned(const std::string& iface,int family=AF_INET6){
     std::vector<std::string> out;
     ifaddrs* list=nullptr;
     if(getifaddrs(&list)!=0)return out;
     for(auto* item=list;item;item=item->ifa_next){
-        if(!item->ifa_addr||item->ifa_addr->sa_family!=AF_INET6||
+        if(!item->ifa_addr||item->ifa_addr->sa_family!=family||
            iface!=item->ifa_name)continue;
         char ip[INET6_ADDRSTRLEN]{};
-        auto* addr=reinterpret_cast<sockaddr_in6*>(item->ifa_addr);
-        if(inet_ntop(AF_INET6,&addr->sin6_addr,ip,sizeof(ip)))out.emplace_back(ip);
+        const void* addr;
+        if(family==AF_INET6)addr=&reinterpret_cast<sockaddr_in6*>(item->ifa_addr)->sin6_addr;
+        else addr=&reinterpret_cast<sockaddr_in*>(item->ifa_addr)->sin_addr;
+        if(inet_ntop(family,addr,ip,sizeof(ip)))out.emplace_back(ip);
     }
     freeifaddrs(list);
     return out;

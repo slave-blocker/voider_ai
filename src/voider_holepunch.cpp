@@ -121,19 +121,19 @@ static void cleanup_wg0_redirect(const std::string&role,const std::string&id){
  std::string fam;
  int hp_port=0,wg_port=0;
  bool recorded=bool(f>>fam>>hp_port>>wg_port);
- bool direct6=vta::available(C.transports_available,"direct6");
- // The slot also identifies an orphaned HP6 rule during a switch to Direct6.
- if(!recorded&&direct6){
-     fam="6";hp_port=stable_hp_port(role,id);wg_port=51820;
- }
- if(recorded||direct6){
-     std::string tool=is6(fam)?"ip6tables":"iptables";
+ int slot_port=stable_hp_port(role,id);
+ for(bool six:{false,true}){
+     bool saved=recorded&&is6(fam)==six;
+     if(!saved&&!vta::available(C.transports_available,six?"direct6":"direct4"))continue;
+     int hp=saved?hp_port:slot_port,wg=saved?wg_port:51820;
+     std::string tool=six?"ip6tables":"iptables";
      run("while "+tool+" -w -t nat -D PREROUTING -i "+vu::shq(C.wan_if)+" -p udp --dport "+
-         std::to_string(hp_port)+" -j REDIRECT --to-ports "+std::to_string(wg_port)+" 2>/dev/null; do :; done");
-     // Removing REDIRECT leaves its old UDP translations alive until timeout.
-     if(is6(fam)&&hp_port==stable_hp_port(role,id)&&wg_port==51820)
-         for(const auto& ip:vwan6::assigned(C.wan_if))
-             run("conntrack -D -p udp --orig-dst "+vu::shq(ip)+" --orig-port-dst "+std::to_string(hp_port)+
+         std::to_string(hp)+" -j REDIRECT --to-ports "+std::to_string(wg)+" 2>/dev/null; do :; done");
+     // Existing translations survive rule removal. Their destination is the
+     // appliance WAN address, including when the public IPv4 is on a router.
+     if(hp==slot_port&&wg==51820)
+         for(const auto& ip:vwan6::assigned(C.wan_if,six?AF_INET6:AF_INET))
+             run("conntrack -D -p udp --orig-dst "+vu::shq(ip)+" --orig-port-dst "+std::to_string(hp)+
                  " --reply-port-src 51820 2>/dev/null || true");
  }
  run("rm -f "+redirect_state_file(role,id)+" 2>/dev/null || true");
@@ -183,7 +183,7 @@ std::string peer_port,const std::string&peerkey,long requested_ptime=0){
     std::string route_src=local_route_source(peer_ip);
     std::string ct_src=route_src.empty()?pub_ip:route_src;
     // A packet arriving before REDIRECT can pin an untranslated flow across retries.
-    if(role=="client"&&is6(fam))
+    if(role=="client")
         run("conntrack -D -p udp --orig-src "+vu::shq(peer_ip)+" --orig-dst "+vu::shq(ct_src)+
             " --orig-port-dst "+std::to_string(lp)+" --reply-port-src "+std::to_string(lp)+" 2>/dev/null || true");
     for(int a=0;a<C.hp_retries;a++){
