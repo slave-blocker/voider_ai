@@ -72,7 +72,7 @@ struct Peer {
     std::string secret;
     std::string peer_key;
     std::string nonce;
-    std::string lan_endpoint;
+    std::string lan_endpoint; // Last authenticated LAN4 endpoint, retained across policy changes.
     std::string last_xid;
     std::string error;
     Record remote;
@@ -302,10 +302,16 @@ static int method_family(Method method){
 static bool wireguard_path(const Peer& peer,Method method){
     std::string endpoint=wg_value(peer,"endpoints");
     if(endpoint_family(endpoint)!=method_family(method))return false;
-    if(method==Method::Lan4||method==Method::Lan6)return true;
+    if(method==Method::Lan6)return true;
     std::string remote_port=endpoint.substr(endpoint.rfind(':')+1);
     bool six=method_family(method)==AF_INET6;
     std::string ip=six?endpoint.substr(1,endpoint.find("]:")-1):endpoint.substr(0,endpoint.rfind(':'));
+    if(method==Method::Lan4||method==Method::Direct4){
+        bool on_lan=ip==peer.lan_endpoint.substr(0,peer.lan_endpoint.rfind(':'));
+        if(method==Method::Lan4)return on_lan;
+        // A hairpin can learn the router's LAN IP. Reject the discovered peer IP.
+        if(on_lan&&ip!=peer.remote.get("PUB4"))return false;
+    }
     std::string punch=std::to_string(20000+peer.cert_slot);
     if(!six&&peer.role=="server"){
         std::string direct=peer.remote.get("WG4","51820");
@@ -325,8 +331,8 @@ static bool wireguard_path(const Peer& peer,Method method){
     std::string flow=std::string("conntrack -L -f ")+(six?"ipv6":"ipv4")+
         " -p udp -u ASSURED --reply-dst "+shq(ip)+" --orig-port-dst "+punch+
         " --reply-port-src 51820 --reply-port-dst "+shq(remote_port)+" 2>/dev/null";
-    // A translation can outlive its rule. Require a successful, empty lookup.
-    if(method==Method::Direct4)return cap(flow+" && echo clear")=="clear";
+    // A translation can outlive its rule. Check it on Direct4 promotion/recovery.
+    if(method==Method::Direct4)return peer.phase==Phase::Up||cap(flow+" && echo clear")=="clear";
     std::string tool=six?"ip6tables":"iptables";
     return !cap(tool+" -w -t nat -C PREROUTING -i "+shq(C.wan_if)+" -p udp --dport "+punch+
         " -j REDIRECT --to-ports 51820 >/dev/null 2>&1 && "+flow).empty();
@@ -586,7 +592,7 @@ static void reset(Peer& peer,const std::string& reason){
     stop_tor(peer);
     peer.health_failures=0;
     peer.remote={};peer.candidate=Method::None;peer.selected=Method::None;
-    peer.next_method=0;peer.remote_attempted=false;peer.nonce.clear();peer.lan_endpoint.clear();peer.error.clear();
+    peer.next_method=0;peer.remote_attempted=false;peer.nonce.clear();peer.error.clear();
     peer.secret=read1(secret_path(peer));peer.peer_key=key_for(peer);
     {std::lock_guard<std::mutex> guard(peer.shared.mutex);
      peer.shared.secret=peer.secret;peer.shared.port=wireguard_port(peer);
@@ -633,6 +639,7 @@ static bool translator_ready(Peer& peer){
 
 static void begin_proof(Peer& peer,Method method,const std::string& endpoint){
     peer.candidate=method;peer.proven_method=method;
+    if(method==Method::Lan4)peer.lan_endpoint=endpoint;
     set_endpoint(peer,endpoint);
     peer.deadline=Clock::now()+std::chrono::seconds(10);
     peer.next_action=Clock::now();
@@ -767,10 +774,11 @@ static void step(Peer& peer,LanDiscovery& lan){
         if(now>=peer.next_action){
             lan.query(peer);peer.next_action=now+std::chrono::milliseconds(800);
         }
-        if(!peer.lan_endpoint.empty()){
-            Method method=peer.lan_endpoint.front()=='['?Method::Lan6:Method::Lan4;
-            if(available(method))begin_proof(peer,method,peer.lan_endpoint);
-            else peer.lan_endpoint.clear();
+        std::string endpoint;
+        {std::lock_guard<std::mutex> guard(peer.shared.mutex);endpoint.swap(peer.shared.endpoint);}
+        if(!endpoint.empty()){
+            Method method=endpoint.front()=='['?Method::Lan6:Method::Lan4;
+            if(available(method))begin_proof(peer,method,endpoint);
         }else if(now>=peer.deadline){
             if(!ntp_ready.load()){
                 if(peer.error!="waiting for local NTP synchronization")
@@ -812,6 +820,8 @@ static void step(Peer& peer,LanDiscovery& lan){
         if(now>=peer.next_action){
             peer.next_action=now+std::chrono::seconds(1);
             if(wireguard_alive(peer,peer.candidate)){promote(peer,peer.candidate);return;}
+            if(peer.candidate==Method::Direct4&&!peer.lan_endpoint.empty()&&wireguard_path(peer,Method::Lan4))
+                set_endpoint(peer,peer.remote.get("PUB4")+':'+peer.remote.get("WG4"));
         }
         if(now>=peer.deadline){
             log(peer,"no tunnel proof for "+method_name(peer.candidate));
@@ -836,7 +846,8 @@ static void step(Peer& peer,LanDiscovery& lan){
         if(peer.role=="client")cap2_reply(peer);
         peer.next_action=now+std::chrono::seconds(5);
         bool healthy=tunnel_ping(peer,peer.selected==Method::Tor);
-        bool check_path=peer.selected==Method::Hole6||(peer.role=="server"&&
+        bool check_path=peer.selected==Method::Lan4||peer.selected==Method::Hole6||
+            (peer.selected==Method::Direct4&&!peer.lan_endpoint.empty())||(peer.role=="server"&&
             (peer.selected==Method::Direct6||peer.selected==Method::Direct4||peer.selected==Method::Hole4));
         if(check_path&&!wireguard_path(peer,peer.selected)){
             log(peer,method_name(peer.selected)+" path lost; retrying transport");
@@ -878,8 +889,7 @@ static void worker(Peer& peer,LanDiscovery& lan){
         while(running&& !peer.stop){
             std::string request;bool stop_request=false;
             {std::lock_guard<std::mutex> guard(peer.shared.mutex);
-             request.swap(peer.shared.request);stop_request=peer.shared.stop_request;peer.shared.stop_request=false;
-             if(!peer.shared.endpoint.empty()){peer.lan_endpoint=std::move(peer.shared.endpoint);peer.shared.endpoint.clear();}}
+             request.swap(peer.shared.request);stop_request=peer.shared.stop_request;peer.shared.stop_request=false;}
             if(!request.empty()){
                 if(stop_request){stopped_request=request;break;}
                 peer.proven_method=Method::None;reset(peer,"operator request");acknowledge(request,true);
@@ -890,7 +900,7 @@ static void worker(Peer& peer,LanDiscovery& lan){
                 if(cert!=peer.cert_slot||key_for(peer)!=peer.peer_key||read1(secret_path(peer))!=peer.secret){
                     if(cert!=peer.cert_slot)vr::stop_child(peer.translator_pid);
                     disable_wireguard(peer);peer.cert_slot=cert;peer.proven_method=Method::None;
-                    reset(peer,"pair material changed");
+                    peer.lan_endpoint.clear();reset(peer,"pair material changed");
                 }
                 unsigned current=paths.load();
                 if(current!=mask){
