@@ -27,6 +27,7 @@ as if they were on the same LAN.
   | Tor | `tcs` for slot `s` at `172.27.s.1/30` (first `172.27.2.1`, last `172.27.254.1`) |
 
 - **Routing.** `X` selects the local namespace. Slot `s` identifies the client.
+  Never derive s from X. Use the certificate slot assigned by the server.
   Calls use the same addresses over WireGuard and Tor.
 
   | Purpose | One end | Other end |
@@ -63,7 +64,11 @@ as if they were on the same LAN.
 - **Integrity:** new installations seal the card's 512-byte master boot record
   (MBR) and the complete raw BOOT and SYSTEM partitions. Each startup checks
   all three. Earlier installations keep their original BOOT and SYSTEM seal.
-  USB backups use the combined digest from the installation that created them.
+  Backup creates a bootable spare microSD in a USB reader. It copies sector zero
+  through the end of the installed STATE partition. A smaller spare works if
+  those sectors fit. Voider verifies the copy and displays its check code.
+  To recover, power off, unplug the reader, swap cards and compare the code at startup. Older STATE-only USB archives use the matching
+  installation's combined digest and can still be loaded under Archive.
   The human STATE check covers the internal manifest and deterministic saved
   STATE archive. Compare the displayed fingerprint with your trusted record;
   Internet and calls stay off until both checks pass. After an intentional

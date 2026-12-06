@@ -98,10 +98,10 @@ struct State{
     std::string integrity_state,integrity_phase,integrity_failure,user_integrity;
     std::string boot_sha,system_sha,combined_sha,external_sha;
     std::string boot_code,system_code,combined_code,external_code;
-    std::string state_update_reason,usb_model;
+    std::string state_update_reason,usb_model,spare_model,usb_capacity,spare_code;
     std::string paths_available,paths_committed;
     int path_index=0;
-    bool paths_dirty=false;
+    bool paths_dirty=false,spare_present=false;
     std::vector<vc::Contact> contacts;
     std::map<std::string,std::string> peer_modes;
 };
@@ -152,7 +152,18 @@ static State snapshot(){
     else if(atoi(peer["tor"].c_str()))s.method="TOR";
     s.operation_state=op["STATE"];s.operation_message=op["MESSAGE"];s.operation_detail=op["DETAIL"];
     auto choice=read1("/run/voider/ui.language.choice");s.language_choice=choice.empty()?language:lang_index(choice);
-    s.usb_model=fields("/run/voider/usb.selection")["MODEL"];
+    auto media=fields("/run/voider/usb.selection");
+    s.usb_model=media["MODEL"];
+    media=fields("/run/voider/ui.spare-selection");
+    s.spare_model=media["MODEL"];
+    if(!media["DEVICE"].empty()){
+        std::error_code ec;
+        auto sys=fs::canonical(fs::path("/sys/class/block")/fs::path(media["DEVICE"]).filename(),ec);
+        s.spare_present=!ec&&read1(sys/"size")!="0"&&
+            media["IDENTITY"]==sys.string()+"|"+read1(sys/"dev")+"|"+read1(sys/"diskseq");
+    }
+    s.usb_capacity=std::to_string(std::strtoull(media["BYTES"].c_str(),nullptr,10)/(1024*1024))+" MiB";
+    s.spare_code=read1("/run/voider/spare.code");
     s.peer_modes=peer;
     s.contacts=vc::contacts(C);
     auto selection=fields("/run/voider/ui.selection");
@@ -389,7 +400,7 @@ static PageSpec spec(const std::string&page,const State&s){
     if(page=="paths")return {page,"AVAILABLE",{b("BACK",Action::PathsBack,Action::None,NAVY),b("UP",Action::PathsUp),b("DOWN",Action::PathsDown),b(vta::available(s.paths_available,vta::TOKENS[(size_t)s.path_index])?"REMOVE":"ADD",Action::PathsToggle,Action::None,ORANGE)}};
     if(page=="paths_apply")return {page,"APPLY PATHS",{b("CANCEL",Action::PathsCancel,Action::None,NAVY),blank(),blank(),hold("APPLY",Action::PathsApply,GREEN)}};
     if(page=="system")return {page,"SYSTEM",{b("HOME",Action::Home,Action::None,NAVY),b("LANGUAGE",Action::Language),b("BACKUP",Action::BackupStart,Action::None,ORANGE),b("MORE",Action::SystemMore)}};
-    if(page=="system_more")return {page,"SYSTEM",{b("HOME",Action::Home,Action::None,NAVY),b("RESTOR",Action::RestoreStart,Action::None,ORANGE),b("SSH",Action::Admin),b("RESET",Action::ResetWarn,Action::None,RED)}};
+    if(page=="system_more")return {page,"SYSTEM",{b("HOME",Action::Home,Action::None,NAVY),b("ARCHIVE",Action::RestoreStart,Action::None,ORANGE),b("SSH",Action::Admin),b("RESET",Action::ResetWarn,Action::None,RED)}};
     if(page=="admin")return {page,"ADMIN SSH",{b("BACK",Action::SystemMore,Action::None,NAVY),b("LOGIN KEY",Action::AdminNewStart,Action::None,ORANGE),s.admin_key?b("REMOVE",Action::AdminRevokeConfirm,Action::None,RED):blank(),s.admin_key?(s.admin_ssh?b("OFF",Action::AdminDisableConfirm,Action::None,RED):b("ON",Action::AdminEnableConfirm,Action::None,GREEN)):blank()}};
     if(page=="admin_new_confirm")return {page,"LOGIN KEY",{b("CANCEL",Action::Admin,Action::None,NAVY),blank(),blank(),hold("CONFIRM",Action::AdminNewConfirm,ORANGE)}};
     if(page=="admin_enable")return {page,"ADMIN SSH",{b("CANCEL",Action::Admin,Action::None,NAVY),blank(),blank(),hold("ON",Action::AdminEnableRun,GREEN)}};
@@ -402,8 +413,9 @@ static PageSpec spec(const std::string&page,const State&s){
     if(page=="rebooting")return {page,"RESTARTING",{blank(),blank(),blank(),blank()}};
     if(page=="connection_reset_confirm")return {page,"RETRY LINK",{b("CANCEL",Action::Manage,Action::None,NAVY),hold("RETRY",Action::ConnectionResetRun,ORANGE),blank(),blank()}};
     if(page=="powering_off")return {page,"POWERING OFF",{blank(),blank(),blank(),blank()}};
-    if(page=="backup_insert")return {page,"BACKUP TITLE",{b("CANCEL",Action::System,Action::None,NAVY),blank(),hold("BACKUP",Action::BackupScan,ORANGE),blank()}};
+    if(page=="backup_insert")return {page,"BACKUP TITLE",{b("CANCEL",Action::System,Action::None,NAVY),b("RETRY",Action::BackupScan,Action::None,GREEN),blank(),blank()}};
     if(page=="backup_erase")return {page,"BACKUP TITLE",{b("CANCEL",Action::System,Action::None,NAVY),blank(),hold("ERASE",Action::BackupRun,RED),blank()}};
+    if(page=="spare_ready")return {page,"BACKUP TITLE",{blank(),blank(),blank(),s.spare_present?blank():b("DONE",Action::System,Action::None,GREEN)}};
     if(page=="restore_insert")return {page,"RESTORE",{b("CANCEL",Action::System,Action::None,NAVY),b("CHECK",Action::RestoreScan,Action::None,ORANGE),blank(),blank()}};
     if(page=="restore_ready")return {page,"RESTORE",{b("POWER",Action::PowerConfirm,Action::None,NAVY),blank(),blank(),hold("REBOOT",Action::RestoreReboot,GREEN)}};
     if(page=="restore_confirm")return {page,"RESTORE",{b("CANCEL",Action::System,Action::None,NAVY),hold("RESTOR",Action::RestoreRun,RED),blank(),blank()}};
@@ -569,9 +581,21 @@ static void render(Canvas&c,const std::string&page,const State&s){
         int selected=s.language_choice<0?language:s.language_choice;
         static const std::array<std::string,3> names={"English","Deutsch","Български"};
         c.rect(8,60,304,104,BLUE);line(c,16,76,288,64,names[selected],40,WHITE);
-    }else if(page=="pair_insert"||page=="add_insert"||page=="backup_insert"||page=="restore_insert")message(c,"USB MISSING");
+    }else if(page=="pair_insert"||page=="add_insert"||page=="restore_insert")message(c,"USB MISSING");
+    else if(page=="backup_insert")message(c,"INSERT SPARE CARD");
+    else if(page=="backup_erase"){
+        c.rect(0,44,320,150,RED);
+        label(c,12,52,296,42,"ERASE CARD",32,WHITE);
+        line(c,12,104,296,36,fitted_value(s.spare_model,296),20,WHITE);
+        line(c,12,151,296,32,s.usb_capacity,24,WHITE);
+    }else if(page=="spare_ready"){
+        c.rect(0,44,320,150,GREEN);
+        label(c,12,49,296,38,"REMOVE READER",28,WHITE);
+        label(c,12,95,296,32,"WRITE THIS DOWN",24,WHITE);
+        line(c,12,135,296,48,s.spare_code,28,WHITE);
+    }
     else if(page=="admin_new_insert")message(c,"INSERT USB STICK");
-    else if(page=="pair_erase"||page=="backup_erase"||page=="admin_new_erase"){message(c,"ERASE USB",RED);line(c,12,164,296,28,fitted_value(s.usb_model,296),20,WHITE);}
+    else if(page=="pair_erase"||page=="admin_new_erase"){message(c,"ERASE USB",RED);line(c,12,164,296,28,fitted_value(s.usb_model,296),20,WHITE);}
     else if(page=="usb_remove")message(c,"SAFE TO REMOVE",GREEN);
     else if(page=="add_confirm")message(c,"VALID VOIDER KEY",GREEN);
     else if(page=="pair_wait"){
@@ -689,7 +713,7 @@ static int shell_action(const std::string&cmd,const std::string&success){
     if(op["STATE"]=="working"&&op["MESSAGE"]=="PLEASE WAIT")
         write_fields("/run/voider/operation.status",{{"STATE",rc?"failed":"done"},{"MESSAGE",rc?"ACTION FAILED":"COMPLETE"}});
     std::string next=success;
-    if(!rc&&op["STATE"]=="remove"&&success!="restore_ready"){
+    if(!rc&&op["STATE"]=="remove"&&success!="restore_ready"&&success!="spare_ready"){
         write1("/run/voider/usb.return",success);next="usb_remove";
     }
     if(!rc&&fs::exists("/run/voider/state-updated.status")){write1("/run/voider/state-updated.return",next);save_page("state_updated");}
@@ -753,7 +777,7 @@ static int execute(Action a,const State&s,const std::string&page){
         write1("/run/voider/ui.contact",std::to_string(i));save_page("contact");return 0;}
     case Action::PairStart:case Action::AddStart:case Action::PairScan:case Action::AddScan:
         return scan_pairing_usb(a);
-    case Action::Check:save_page("check");return 0;case Action::Network:save_page("network");return 0;case Action::System:save_page("system");return 0;
+    case Action::Check:save_page("check");return 0;case Action::Network:save_page("network");return 0;case Action::System:fs::remove("/run/voider/ui.spare-selection");save_page("system");return 0;
     case Action::Language:write1("/run/voider/ui.language.return",page=="integrity_verify"?page:"system");write1("/run/voider/ui.language.choice",lang_code(language));save_page("language");return 0;
     case Action::LanguageBack:save_page(read1("/run/voider/ui.language.return")=="integrity_verify"?"integrity_verify":"system");return 0;
     case Action::LanguageNext:{int n=(lang_index(read1("/run/voider/ui.language.choice"))+1)%3;write1("/run/voider/ui.language.choice",lang_code(n));return 0;}
@@ -807,22 +831,32 @@ static int execute(Action a,const State&s,const std::string&page){
         if(!recording){save_page("integrity_user_ok");return 0;}
         std::string p=read1("/run/voider/state-updated.return");
         fs::remove("/run/voider/state-updated.status");fs::remove("/run/voider/state-updated.return");
-        if(p!="pair_wait"&&p!="contacts"&&p!="network"&&p!="result"&&p!="admin"&&p!="language"&&p!="restore_ready"&&p!="usb_remove")p="home";
+        if(p!="pair_wait"&&p!="contacts"&&p!="network"&&p!="result"&&p!="admin"&&p!="language"&&p!="restore_ready"&&p!="usb_remove"&&p!="spare_ready")p="home";
         save_page(p);return 0;}
     case Action::UserMismatch:write1("/run/voider/user-integrity.status","STATE=mismatch\nEXTERNAL_STATE_SHA256="+s.external_sha);save_page("integrity_user_fail");return 0;
     case Action::UpdatedReview:save_page("state_updated");return 0;
     case Action::Support:save_page("support");return 0;case Action::PowerConfirm:save_page("power_confirm");return 0;
-    case Action::NetworkConfirm:save_page("network_confirm");return 0;case Action::BackupStart:save_page("backup_insert");return 0;
+    case Action::NetworkConfirm:save_page("network_confirm");return 0;
     case Action::RestoreStart:save_page("restore_insert");return 0;case Action::ResetWarn:save_page("reset_warn");return 0;
     case Action::ResetConfirm:save_page("reset_confirm");return 0;case Action::Manage:save_page("manage");return 0;
     case Action::RemoveConfirm:save_page("remove_confirm");return 0;case Action::Operation:save_page("operation");return 0;
-    case Action::BackupScan:case Action::AdminNewScan:case Action::RestoreScan:{
-        bool read=a==Action::RestoreScan;
+    case Action::BackupStart:case Action::BackupScan:case Action::AdminNewScan:case Action::RestoreScan:{
+        bool read=a==Action::RestoreScan,spare=a==Action::BackupStart||a==Action::BackupScan;
+        if(spare){
+            write_fields("/run/voider/operation.status",{{"STATE","working"},{"MESSAGE","CHECKING USB"}});
+            save_page("operation");
+        }
         int rc=command_status(std::string("/usr/local/sbin/voider-usb select ")+
-                              (read?"read":"erase")+" >/run/voider/last-usb-scan 2>&1");
-        if(rc){result(scan_error(vu::read_file("/run/voider/last-usb-scan")));return rc;}
+                              (spare?"spare":(read?"read":"erase"))+" >/run/voider/last-usb-scan 2>&1");
+        if(rc){
+            std::string error=scan_error(vu::read_file("/run/voider/last-usb-scan"));
+            if(spare&&(error=="INSERT VOIDER KEY"||error=="USB NOT READY"))save_page("backup_insert");
+            else result(error);
+            return rc;
+        }
+        if(spare)write_fields("/run/voider/ui.spare-selection",fields("/run/voider/usb.selection"));
         if(read)return shell_action("/usr/local/sbin/voider-main restore-check "+shq(selected_device())+" "+shq(selected_token()),"restore_confirm");
-        save_page(a==Action::BackupScan?"backup_erase":"admin_new_erase");return 0;}
+        save_page(spare?"backup_erase":"admin_new_erase");return 0;}
     case Action::AdminNewRun:return shell_action("/usr/local/sbin/voider-main admin-key-new","admin");
     case Action::AdminRevokeRun:return shell_action("/usr/local/sbin/voider-main admin-key-revoke","admin");
     case Action::AdminEnableRun:return shell_action("/usr/local/sbin/voider-main admin-ssh-enable","admin");
@@ -854,7 +888,9 @@ static int execute(Action a,const State&s,const std::string&page){
         }else rc=command_status(std::string("/usr/local/sbin/voider-main ")+(reboot?"reboot":"poweroff")+" >/run/voider/last-ui-action 2>&1");
         if(rc){fs::remove("/run/voider/display-blank");result(reboot?"RESTART FAILED":"POWER OFF FAILED");display_page_now("result",snapshot());}
         return rc;}
-    case Action::BackupRun:return shell_action("/usr/local/sbin/voider-main backup "+shq(selected_device())+" "+shq(selected_token()),"system");
+    case Action::BackupRun:{
+        auto media=fields("/run/voider/ui.spare-selection");
+        return shell_action("/usr/local/sbin/voider-main backup "+shq(media["DEVICE"])+" "+shq(media["TOKEN"]),"spare_ready");}
     case Action::RestoreRun:return shell_action("/usr/local/sbin/voider-main restore "+shq(selected_device())+" "+shq(selected_token()),"restore_ready");
     case Action::RestoreReboot:return shell_action("/usr/local/sbin/voider-main restore-reboot","restore_ready");
     case Action::ResetRun:return shell_action("/usr/local/sbin/voider-main factory-reset","result");
@@ -871,19 +907,31 @@ static std::string visible_page(const State&s,const std::string&requested){
         if(s.integrity_state=="match"&&(requested=="integrity_state"||requested=="full_state"||requested=="integrity_user_ok"))return requested;
         return "integrity_verify";
     }
+    if(requested=="operation"&&s.state_update_reason=="SPARE CARD"&&s.operation_state=="working")return requested;
     if(s.state_update_pending&&requested!="state_updated"&&requested!="full_state"&&requested!="result")return "state_updated";
     if(s.restore_pending&&!s.state_update_pending)return "restore_ready";
+    if(requested=="backup_erase"&&!s.spare_present)return "backup_insert";
     return requested.empty()?"home":requested;
+}
+static bool spare_erase_confirmed(int number,const std::string&kind,const std::string&pressed_token,
+                                  const std::string&shown_token){
+    return number==3&&kind=="long"&&!shown_token.empty()&&pressed_token==shown_token;
 }
 static int button_event(int number,const std::string&kind){
     if(number<1||number>4||(kind!="short"&&kind!="long"&&kind!="press"))return 2;
     ButtonLock lock;if(!lock.held())return 2;
     if(kind=="press"){
-        auto now=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-        write_fields("/run/voider/ui.feedback",{{"BUTTON",std::to_string(number)},{"START",std::to_string(now)}});return 0;
+        std::map<std::string,std::string> feedback={{"BUTTON",std::to_string(number)},{"START",std::to_string(vr::monotonic_ms())}};
+        if(number==3&&read1(C.ui_page_file)=="backup_erase"&&snapshot().spare_present)
+            feedback["SPARE_TOKEN"]=fields("/run/voider/ui.spare-selection")["TOKEN"];
+        write_fields("/run/voider/ui.feedback",feedback);return 0;
     }
+    auto pressed=fields("/run/voider/ui.feedback");
     fs::remove("/run/voider/ui.feedback");
-    State s=snapshot();std::string page=read1(C.ui_page_file);page=visible_page(s,page);
+    State s=snapshot();std::string page=visible_page(s,read1(C.ui_page_file));
+    if(page=="backup_erase"&&number==3&&!spare_erase_confirmed(number,kind,pressed["SPARE_TOKEN"],
+                                                              fields("/run/voider/ui.spare-selection")["TOKEN"]))return 0;
+    if(page!="backup_erase"&&!pressed["SPARE_TOKEN"].empty())return 0;
     PageSpec p=spec(page,s);const Button&x=p.buttons[number-1];
     fs::create_directories(fs::path(C.ui_event_log).parent_path());
     vu::append_log(C.ui_event_log,std::to_string(std::time(nullptr))+" "+page+" B"+std::to_string(number)+" "+kind+" "+x.label);
@@ -900,21 +948,21 @@ static FactoryIntent factory_intent(const std::string&state,int number,const std
     return FactoryIntent::None;
 }
 
-static std::vector<std::string> page_ids(){return {"home","language","contacts","contact_kind","contact_select","contact","manage","pair_insert","pair_erase","add_insert","add_confirm","usb_remove","pair_wait","check","integrity_verify","integrity_boot","integrity_system","integrity_combined","integrity_state","integrity_user_ok","integrity_user_fail","full_boot","full_system","full_combined","full_state","state_updated","network","network_confirm","paths","paths_apply","system","system_more","admin","admin_enable","admin_disable","admin_new_confirm","admin_new_insert","admin_new_erase","admin_revoke","power_confirm","powering_off","reboot_confirm","rebooting","connection_reset_confirm","backup_insert","backup_erase","restore_insert","restore_confirm","restore_ready","reset_warn","reset_confirm","remove_confirm","support","operation","result"};}
+static std::vector<std::string> page_ids(){return {"home","language","contacts","contact_kind","contact_select","contact","manage","pair_insert","pair_erase","add_insert","add_confirm","usb_remove","pair_wait","check","integrity_verify","integrity_boot","integrity_system","integrity_combined","integrity_state","integrity_user_ok","integrity_user_fail","full_boot","full_system","full_combined","full_state","state_updated","network","network_confirm","paths","paths_apply","system","system_more","admin","admin_enable","admin_disable","admin_new_confirm","admin_new_insert","admin_new_erase","admin_revoke","power_confirm","powering_off","reboot_confirm","rebooting","connection_reset_confirm","backup_insert","backup_erase","spare_ready","restore_insert","restore_confirm","restore_ready","reset_warn","reset_confirm","remove_confirm","support","operation","result"};}
 static State demo_state(){
     State s;s.boot=s.os_ok=s.wan_carrier=s.wan=s.net=s.phone_carrier=s.phone=s.ipv6=s.admin_key=s.admin_ssh=true;s.peers=1;
     s.contacts={{"client",2,"CLIENT 1",std::string(64,'a'),"10.1.2.1"},{"server",254,"SERVER 253",std::string(64,'b'),"10.254.1.1"}};
-    s.usb_model="SanDisk Ultra USB 3.0";s.integrity_state="match";s.paths_available=s.paths_committed=vta::all();
+    s.usb_model="SanDisk Ultra USB 3.0";s.spare_model=s.usb_model;s.usb_capacity="131072 MiB";s.integrity_state="match";s.paths_available=s.paths_committed=vta::all();
     s.boot_sha="06a73e1ed278123287f3e1c09fe0ae26bc7abdcbb1deac1234567890aa123456";
     s.system_sha=s.combined_sha=s.external_sha=s.boot_sha;
     s.boot_code=s.system_code=s.combined_code=s.external_code="YZ23-4567-89AB-CDEF-GHJK";
-    s.peer_modes["client_2"]="tor";s.peer_modes["server_254"]="down";s.peer_modes["server_254_state"]="connecting";s.cursor=0;return s;
+    s.spare_code=s.external_code;s.peer_modes["client_2"]="tor";s.peer_modes["server_254"]="down";s.peer_modes["server_254_state"]="connecting";s.cursor=0;return s;
 }
 static int selftest(){
     int fails=0,cases=0;State demo=demo_state(),empty=demo,max=demo,failed=demo,working=demo;
     empty.contacts.clear();empty.admin_key=empty.admin_ssh=false;max.contacts.clear();
     for(const auto&role:{"client","server"})for(int n=2;n<=254;n++){max.contacts.push_back({role,n,vc::connection_name(role,n),std::string(64,'f'),vc::dial_ip(role,n)});max.peer_modes[std::string(role)+"_"+std::to_string(n)]="hp6";}
-    max.usb_model=std::string(128,'W');max.cursor=505;failed.integrity_state="failure";failed.operation_state="failed";failed.operation_message="STATE SAVE FAILED";failed.wan=failed.phone=failed.admin_ssh=false;
+    max.spare_model=max.usb_model=std::string(128,'W');max.cursor=505;failed.integrity_state="failure";failed.operation_state="failed";failed.operation_message="STATE SAVE FAILED";failed.wan=failed.phone=failed.admin_ssh=false;
     working.integrity_state="calculating";working.os_progress=99;working.operation_state="working";working.operation_message="SAVING CONNECTION";working.operation_detail="100";
     auto check=[&](Canvas&c,const std::string&id){cases++;if(c.clipped||!c.errors.empty()){fails++;std::cerr<<"UI_TEST "<<lang_code(language)<<" "<<id<<" clipped="<<c.clipped;for(auto&e:c.errors)std::cerr<<" ["<<e<<"]";std::cerr<<"\n";}};
     for(language=0;language<3;language++){
@@ -944,6 +992,17 @@ static int selftest(){
         if(first.p.size()!=last.p.size()||std::memcmp(first.p.data(),last.p.data(),first.p.size()*sizeof(RGB)))fails++;
     }
     language=0;
+    cases+=5;
+    if(!spare_erase_confirmed(3,"long","selected","selected")||spare_erase_confirmed(3,"short","selected","selected")||
+       spare_erase_confirmed(3,"long","before","after")||spare_erase_confirmed(3,"long","","")||
+       spare_erase_confirmed(2,"long","selected","selected"))fails++;
+    demo.spare_present=true;
+    if(visible_page(demo,"backup_erase")!="backup_erase"||spec("spare_ready",demo).buttons[3].short_action!=Action::None)fails++;
+    auto confirm=spec("backup_erase",demo).buttons[2];
+    if(confirm.short_action!=Action::None||confirm.long_action!=Action::BackupRun)fails++;
+    demo.spare_present=false;
+    if(visible_page(demo,"backup_erase")!="backup_insert"||spec("spare_ready",demo).buttons[3].short_action!=Action::System)fails++;
+    if(spec("backup_insert",demo).buttons[1].short_action!=Action::BackupScan)fails++;
     cases+=5;
     if(spec("contacts",demo).buttons[1].short_action!=Action::PairStart||spec("contacts",demo).buttons[2].short_action!=Action::AddStart)fails++;
     if(spec("integrity_verify",demo).buttons[3].short_action!=Action::IntegrityState)fails++;

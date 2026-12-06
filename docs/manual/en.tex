@@ -221,18 +221,18 @@ A same-network LAN connection can work without Internet. Phone readiness is chec
 
 \textbf{Restart:} Home \arr \UI{POWER} \arr \UI{REBOOT}, then hold \UI{REBOOT}. Pairing stays saved. Complete the normal checks after boot.
 
-\page{backup}{19}{Save a backup}
-A backup contains this device's saved identity, relationships, keys and settings. It does not back up the phone or the whole system card. The files are not encrypted. Keep the stick as carefully as a key to the device.
+\page{backup}{19}{Make a bootable spare}
+Use a spare microSD in a USB card reader. The spare only needs room through the end of the STATE partition. This copies the installed system, device identity, keys, settings and pairings. Store the spare securely with the device name, date and check code.
 \begin{enumerate}
-\item From Home: \UI{NET} \arr \UI{SYSTEM} \arr \UI{BACKUP}.
-\item Insert one spare USB stick. Hold \UI{BACKUP}.
-\item Read \UI{ERASE USB}. All files on that stick will be erased. Hold \UI{ERASE} only if that is intended.
-\item Wait for \UI{SAFE TO REMOVE}, then remove the stick. Label it with the device, date and its current check code. Keep separate backups for A and B.
+\item Leave the running card in the Pi. Insert the spare in the USB reader and plug it in. Remove other USB storage.
+\item Open \UI{NET} \arr \UI{SYSTEM} \arr \UI{BACKUP}. If prompted, insert the reader and press \UI{RETRY}.
+\item Check the reader model and capacity. Hold \UI{ERASE} only if the card in that reader can be erased.
+\item Wait for verification to finish. At \UI{REMOVE READER}, record the displayed code, unplug the reader and press \UI{DONE}. After an error, repeat with fresh confirmation.
 \end{enumerate}
-\heading{Restore}
-Insert the backup stick. Open \UI{NET} \arr \UI{SYSTEM} \arr \UI{MORE} \arr \UI{RESTOR}, then press \UI{CHECK}. Voider reads and validates the backup without changing the stick. Restore requires BOOT and SYSTEM to match the original installation exactly. An exact copy of the card also works. Contacts and settings in STATE may have changed. A fresh installation rejects the old backup, even on the same microSD card.
-
-Hold \UI{RESTOR} only to replace all saved settings, identities and connections with this backup. Later changes are lost. Record the new check code and press \UI{I RECORDED IT}. Remove the stick, then hold \UI{REBOOT} to apply. Old running settings cannot overwrite the restored backup. After restart, compare the recorded code using \UI{MATCH} or \UI{DIFFER}.
+\heading{Boot from the spare}
+Shut down, disconnect power and swap the card in the Pi for the spare. Leave the USB reader disconnected. At startup, compare the code with the record for this spare. The same contacts and keys work again.
+\heading{Older USB archives}
+For a previous STATE-only backup, use \UI{NET} \arr \UI{SYSTEM} \arr \UI{MORE} \arr \UI{ARCHIVE} on its matching installation. Check the archive, confirm replacement, record the code and restart.
 
 \page{ssh}{20}{Optional: remote access}
 SSH lets a trusted administrator manage Voider from a computer. It is not needed for calls. Open \UI{NET} \arr \UI{SYSTEM} \arr \UI{MORE} \arr \UI{SSH}. The screen shows \UI{MANAGEMENT ON} or \UI{MANAGEMENT OFF}.

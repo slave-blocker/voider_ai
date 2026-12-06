@@ -116,8 +116,9 @@ these documentation fixtures does not declare the product/UI released.
 ## Procedure cross-check and remaining gates
 
 The three language sources describe the same USB and management procedures:
-SHARE and BACKUP require held whole-stick erasure; ADD and RESTORE validate
-read-only. RESTORE requires a second confirmation, records the new check code,
+SHARE and BACKUP require held erase confirmation. BACKUP makes a verified bootable
+spare microSD. Recovery uses a powered-off card swap. ADD and the older STATE
+archive reader validate their inputs read-only. Loading an archive requires a second confirmation, records the new check code,
 then requires an explicit restart. Saves from old RAM are blocked until restart.
 ADMIN offers contextual LOGIN KEY, SSH ON/OFF and permanent key removal. A failed
 USB operation retains the existing login key and access setting.

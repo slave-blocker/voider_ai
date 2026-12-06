@@ -33,8 +33,8 @@ $(B)/voider-sync: src/voider_sync.cpp include/voider_config.hpp include/voider_m
 $(B)/voider-cap2: src/voider_cap2.cpp include/voider_config.hpp include/voider_wan_ipv6.hpp include/voider_mailbox.hpp include/voider_transport_protocol.hpp include/voider_transport_allowlist.hpp include/voider_util.hpp | $(B)
 	$(CXX) $(CXXFLAGS) $< -o $@ -lcrypto
 
-$(B)/voider-usb: src/voider_usb.cpp include/voider_config.hpp include/voider_contacts.hpp include/voider_mailbox.hpp include/voider_util.hpp | $(B)
-	$(CXX) $(CXXFLAGS) $< -o $@
+$(B)/voider-usb: src/voider_usb.cpp include/voider_runtime.hpp include/voider_config.hpp include/voider_contacts.hpp include/voider_mailbox.hpp include/voider_util.hpp | $(B)
+	$(CXX) $(CXXFLAGS) $< -o $@ -lcrypto
 
 $(B)/voider-peerctl: src/voider_peerctl.cpp include/voider_config.hpp include/voider_util.hpp | $(B)
 	$(CXX) $(CXXFLAGS) $< -o $@

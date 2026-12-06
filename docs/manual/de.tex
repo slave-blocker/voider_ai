@@ -220,18 +220,18 @@ Eine LAN-Verbindung kann ohne Internet arbeiten. Die Telefonbereitschaft wird se
 
 \textbf{Neustart:} Startseite \arr \UI{POWER} \arr \UI{REBOOT}, dann \UI{REBOOT} halten. Kopplung bleibt gespeichert; danach die Startprüfungen abschließen.
 
-\page{backup}{19}{Sicherung erstellen}
-Eine Sicherung enthält Geräteidentität, Beziehungen, Schlüssel und Einstellungen. Sie sichert weder das Telefon noch die ganze Systemkarte. Die Dateien sind unverschlüsselt. Den Stick wie einen Geräteschlüssel schützen.
+\page{backup}{19}{Startfähige Ersatzkarte}
+Eine microSD-Karte im USB-Leser nimmt das installierte System samt Geräteidentität, Schlüsseln, Einstellungen und Kontakten auf. Platz bis zum Ende der STATE-Partition genügt. Die Ersatzkarte mit Gerätename, Datum und Prüfcode sicher aufbewahren.
 \begin{enumerate}
-\item Startseite: \UI{NET} \arr \UI{SYSTEM} \arr \UI{BACKUP}.
-\item Einen freien USB-Stick einstecken. \UI{BACKUP} halten.
-\item \UI{ERASE USB} lesen. Alle Dateien darauf gehen verloren. Nur wenn beabsichtigt: \UI{ERASE} halten.
-\item Auf \UI{SAFE TO REMOVE} warten. Stick entfernen. Gerät, Datum und aktuellen Prüfcode notieren. Für A und B getrennte Sicherungen behalten.
+\item Die laufende Karte im Pi lassen. Die Ersatzkarte in den USB-Leser stecken und diesen anschließen. Andere USB-Speicher entfernen.
+\item \UI{NET} \arr \UI{SYSTEM} \arr \UI{BACKUP} öffnen. Bei Aufforderung den Leser einstecken und \UI{RETRY} drücken.
+\item Modell und Kapazität prüfen. \UI{ERASE} nur halten, wenn die Karte im Leser gelöscht werden darf.
+\item Kopie und Prüfung abwarten. Bei \UI{REMOVE READER} den Prüfcode notieren, den Leser abziehen und \UI{DONE} drücken. Nach einem Fehler erneut bestätigen und kopieren.
 \end{enumerate}
-\heading{Sicherung laden}
-Sicherungsstick einstecken. \UI{NET} \arr \UI{SYSTEM} \arr \UI{MORE} \arr \UI{RESTOR} öffnen, dann \UI{CHECK} drücken. Die Prüfung lässt den Stick unverändert. BOOT und SYSTEM müssen dem Stand der Sicherung entsprechen. Ein exakter Kartenklon genügt. Kontakte und Einstellungen in STATE dürfen sich ändern. Nach einer Neuinstallation scheitert das Laden auch auf derselben Karte.
-
-\UI{RESTOR} nur halten, wenn alle gespeicherten Einstellungen, Identitäten und Verbindungen durch diese Sicherung ersetzt werden sollen. Neuere Änderungen gehen verloren. Neuen Prüfcode notieren und \UI{I RECORDED IT} drücken. Stick entfernen, dann \UI{REBOOT} halten. Alte Betriebsdaten können die Sicherung nicht überschreiben. Nach dem Neustart den Code mit \UI{MATCH} oder \UI{DIFFER} vergleichen.
+\heading{Von der Ersatzkarte starten}
+Pi herunterfahren und vom Strom trennen. Die Karte im Pi durch die Ersatzkarte ersetzen. Den USB-Leser abgezogen lassen. Beim Start den Code mit der Notiz für diese Karte vergleichen. Kontakte und Schlüssel sind wieder einsatzbereit.
+\heading{Ältere USB-Archive}
+Frühere STATE-Sicherungen auf der zugehörigen Installation über \UI{NET} \arr \UI{SYSTEM} \arr \UI{MORE} \arr \UI{ARCHIVE} laden. Archiv prüfen, Ersetzen bestätigen, Code notieren und neu starten.
 
 \page{ssh}{20}{Optional: Fernzugriff}
 Mit SSH verwaltet eine vertraute Fachperson Voider vom Computer. Für Anrufe unnötig. Öffnen: \UI{NET} \arr \UI{SYSTEM} \arr \UI{MORE} \arr \UI{SSH}. Anzeige: \UI{MANAGEMENT ON} oder \UI{MANAGEMENT OFF}.

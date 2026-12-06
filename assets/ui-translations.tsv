@@ -91,7 +91,7 @@ SSH OFF|Disable SSH?|SSH ausschalten?|Изключване на SSH?
 REMOVE SSH|Delete key?|Schlüssel löschen?|Изтриване на ключ?
 POWER OFF|Switch off?|Ausschalten?|Изключване?
 POWERING OFF|Switching off|Wird ausgeschaltet|Изключване
-BACKUP TITLE|Save a copy|Kopie sichern|Запис на копие
+BACKUP TITLE|Bootable spare|Ersatzkarte|Резервна карта
 RESTORE|Load a copy|Kopie laden|Връщане на копие
 RESET DEVICE|Factory reset|Werkseinstellungen|Фабрични настройки
 REMOVE TITLE|Delete connection?|Verbindung löschen?|Изтриване на връзка?
@@ -268,3 +268,13 @@ RESTART FAILED|Restart failed|Neustart fehlgeschlagen|Неуспешен рес�
 SAVING AND RESTARTING|Saving and restarting|Sichern und Neustart|Запис и рестарт
 CONNECTION RESTARTED|Connection restarted|Verbindung neu gestartet|Връзката е рестартирана
 CONNECTION RESET FAILED|Connection reset failed|Verbindungsneustart fehlgeschlagen|Неуспешен рестарт на връзката
+INSERT SPARE CARD|Insert SD in reader|SD in Leser stecken|Поставете SD в четеца
+ERASE CARD|Erase this card?|Karte löschen?|Изтриване на картата?
+REMOVE READER|Remove USB reader|USB-Leser abziehen|Извадете USB четеца
+COPYING CARD|Copying card|Karte kopieren|Копиране на картата
+VERIFYING CARD|Verifying copy|Kopie prüfen|Проверка на копието
+CHECKING SOURCE|Checking source card|Quellkarte prüfen|Проверка на източника
+SOURCE CARD INVALID|Check source card|Quellkarte prüfen|Проверете източника
+SOURCE CARD BUSY|Source card busy|Quellkarte belegt|Картата е заета
+CARD TOO SMALL|Card too small|Karte zu klein|Малка карта
+ARCHIVE|Archive|Archiv|Архив

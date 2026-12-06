@@ -87,7 +87,8 @@ static std::string usb_error(const std::string&path,const std::string&fallback){
     for(const char*message:{"USB NOT READY","USB DISCONNECTED","USB READ FAILED","USB WRITE FAILED","USB IS MOUNTED","USB NOT SAFE","USB CHANGED","USB BUSY",
          "USB MOUNT FAILED","USB UNMOUNT FAILED","USB SYNC FAILED","USB VERIFY FAILED",
          "USB FORMAT FAILED","USB PARTITION FAILED","USB TOOL TIMEOUT","SYSTEM DISK",
-         "STATE SAVE FAILED","USB CONFIRMATION REQUIRED","RESTORE PENDING"})
+         "STATE SAVE FAILED","USB CONFIRMATION REQUIRED","RESTORE PENDING",
+         "SOURCE CARD INVALID","SOURCE CARD BUSY","CARD TOO SMALL"})
         if(last==message)return message;
     if(last=="USB_AMBIGUOUS")return "ONE USB KEY ONLY";
     if(last=="USB_NONE")return "USB NOT READY";
@@ -462,8 +463,8 @@ static int paths_apply(const std::string& value){
 static int backup(const std::string&dev,const std::string&token){
     if(root())return 1;
     operation("working","SAVING STATE","20");
-    if(persist()){operation("failed","STATE SAVE FAILED");return 72;}
-    operation("working","ERASING BACKUP KEY","45");
+    if(persist("SPARE CARD")){operation("failed","STATE SAVE FAILED");return 72;}
+    operation("working","CHECKING SOURCE");
     int rc=run("/usr/local/sbin/voider-usb backup "+shq(dev)+" "+shq(token)+" >/run/voider/last-backup 2>&1");
     operation(rc?"failed":"remove",rc?usb_error("/run/voider/last-backup","BACKUP FAILED"):"SAFE TO REMOVE",rc?"":"100");
     return rc;

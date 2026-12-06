@@ -67,6 +67,7 @@ scan=ui.split('static std::string scan_error(',1)[1].split('static int command_s
 operation_states.update(('failed',key) for key in re.findall(r'return "([A-Z ]+)"',scan))
 usb_errors=(root/'src/voider_main.cpp').read_text().split('static std::string usb_error(',1)[1].split('static int language_save',1)[0]
 operation_states.update(('failed',key) for key in re.findall(r'"([A-Z][A-Z ]+)"',usb_errors))
+operation_states.update({('working','COPYING CARD'),('working','VERIFYING CARD')})
 operation_states.update({('failed','ACTION FAILED'),('done','COMPLETE')})
 operation_states.update({('failed','PHONE CABLE'),('failed','NO INTERNET'),('failed','NETWORK READY'),('done','NETWORK READY')})
 operation_keys.update(key for _,key in operation_states)
