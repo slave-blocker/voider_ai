@@ -1,6 +1,8 @@
+% Compile with XeLaTeX.
 \documentclass[12pt,a4paper]{article}
-\usepackage[T1]{fontenc}
-\usepackage{lmodern}
+\usepackage{fontspec}
+\setsansfont{Latin Modern Sans}
+\newfontfamily\bulgarianfont{Liberation Sans}[Script=Cyrillic,Language=Bulgarian]
 \usepackage[margin=20mm]{geometry}
 \usepackage{array,booktabs,tabularx}
 \usepackage{xcolor}
@@ -14,86 +16,128 @@
 \newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
 
-\begin{document}
-{\fontsize{25}{29}\selectfont\bfseries Wired phones for Voider\par}
+% Each edition uses the same model lists, codec values and source links.
+\newcount\edition
+\newcommand{\localized}[3]{\ifcase\edition #1\or #2\or #3\fi}
+\newcommand{\yes}{\localized{Yes}{Ja}{Да}}
+\newcommand{\no}{\localized{No}{Nein}{Не}}
+\newcommand{\yealinkT}{\href{https://www.yealink.com/en/product-detail/ip-phone-t53}{\textbf{Yealink SIP-T53}}}
+\newcommand{\datasheet}[1]{\href{https://www.grandstream.com/hubfs/Product_Documentation/datasheet_gxp1610_1615_english.pdf\#page=2}{#1}}
+
+\newcommand{\phoneguide}{%
+{\fontsize{25}{29}\selectfont\bfseries \localized{Wired phones for Voider}{Kabelgebundene Telefone
+  für Voider}{Кабелни телефони за Voider}\par}
 \vspace{3mm}
-Each model has an Ethernet port for the cable to Voider and supports direct IP calling.
+\localized{Each model has an Ethernet port for the cable to Voider and supports direct IP
+  calling.}{Alle Modelle haben einen Ethernet-Anschluss für die Verbindung mit Voider und
+  unterstützen direkte IP-Anrufe.}{Всички модели имат Ethernet порт за кабелна връзка с Voider и
+  поддържат директни повиквания по IP адрес.}
 
 \vspace{3mm}
-The \textbf{Grandstream GXP1610} has been tested with Voider. The
-\href{https://www.yealink.com/en/product-detail/ip-phone-t53}{\textbf{Yealink SIP-T53}}
+\localized{The \textbf{Grandstream GXP1610} has been tested with Voider. The
+\yealinkT{}
 exchanged calls with a GXP1610 on a local network. Compatibility through
-Voider is still unconfirmed for the T53 and the other candidates below.
+Voider is still unconfirmed for the T53 and the other candidates below.}
+  {Das \textbf{Grandstream GXP1610} wurde mit Voider getestet. Das \yealinkT{} und ein GXP1610
+  konnten sich im lokalen Netz gegenseitig anrufen. Die Kompatibilität mit Voider ist für das T53
+  und die übrigen aufgeführten Modelle noch unbestätigt.}
+  {\textbf{Grandstream GXP1610} е тестван с Voider. В локална мрежа бяха проведени разговори в
+  двете посоки между \yealinkT{} и GXP1610. Съвместимостта с Voider все още не е потвърдена за T53
+  и останалите изброени модели.}
 
 \vspace{5mm}
 \setlength{\tabcolsep}{4pt}
 \renewcommand{\arraystretch}{1.15}
 \begin{tabularx}{\linewidth}{@{}L{33mm} Y L{37mm}@{}}
 \toprule
-\textbf{Brand} & \textbf{Ethernet desk phones} & \textbf{Product or seller} \\
+\textbf{\localized{Brand}{Marke}{Марка}} & \textbf{\localized{Ethernet desk phones}{Tischtelefone
+  mit Ethernet}{Настолни телефони с Ethernet}} & \textbf{\localized{Product or seller}{Produkt oder
+  Anbieter}{Продукт или търговец}} \\
 \midrule
 Akuvox & R49G Guard Phone &
   \href{https://akuvox.com/ProductsDisp.aspx?pid=48}{Akuvox R49G} \\
 \addlinespace[2.2mm]
 Alcatel-Lucent Enterprise & H2, H2P &
-  \href{https://www.al-enterprise.com/en/products/devices/ale-sip-deskphones}{ALE desk phones} \\
+  \href{https://www.al-enterprise.com/en/products/devices/ale-sip-deskphones}{\localized{ALE desk
+  phones}{ALE-Tischtelefone}{Телефони на ALE}} \\
 \addlinespace[2.2mm]
 ATCOM & A10, A11, A10W, A11W &
-  \href{https://www.atcom.cn/products_all_a103.html}{ATCOM A1 series} \\
+  \href{https://www.atcom.cn/products_all_a103.html}{\localized{ATCOM A1 series}{ATCOM-Serie A1}{Серия A1 на ATCOM}} \\
 \addlinespace[2.2mm]
 Escene & ES205, ES282-PC &
   \href{https://www.iphonik.com/products.html}{iPhonik} \\
 \addlinespace[2.2mm]
 Fanvil & V60P, V62 Pro, X1, X2C, X2P, X3S, X3U, X4, X4U, X5S, X5U, X6, X6U,
   X7, X7C, X7A, X210, X210i, C600 &
-  \href{https://fanvil.com/products/p1/v\%20series\%20ip\%20phone/index.html}{Fanvil V series}\newline
-  \href{https://www.fanvil.com/products/p1/x/}{Fanvil X series}\newline
-  \href{https://www.fanvil.com/products/p1/xu/}{Fanvil XU series}\newline
-  \href{https://fanvil.com/products/p8/index.html}{Older Fanvil phones} \\
+  \href{https://fanvil.com/products/p1/v\%20series\%20ip\%20phone/index.html}{\localized{Fanvil V
+  series}{Fanvil-Serie V}{Серия V на Fanvil}}\newline
+  \href{https://www.fanvil.com/products/p1/x/}{\localized{Fanvil X series}{Fanvil-Serie X}{Серия X на Fanvil}}\newline
+  \href{https://www.fanvil.com/products/p1/xu/}{\localized{Fanvil XU series}{Fanvil-Serie XU}{Серия XU на Fanvil}}\newline
+  \href{https://fanvil.com/products/p8/index.html}{\localized{Older Fanvil phones}{Ältere
+  Fanvil-Modelle}{По-стари модели на Fanvil}} \\
 \addlinespace[2.2mm]
 Flyingvoice & FIP11C, FIP11CP, P23G, P23GW &
   \href{https://www.flyingvoice.com/products/iptelephone/fip11c.html}{Flyingvoice FIP11C/P}\newline
-  \href{https://www.flyingvoice.com/products/iptelephone/P23G.html}{P23G} and
+  \href{https://www.flyingvoice.com/products/iptelephone/P23G.html}{P23G} \localized{and}{und}{и}
   \href{https://www.flyingvoice.com/products/iptelephone/Flyingvoice_P23GW.html}{P23GW} \\
 \addlinespace[2.2mm]
 Htek & UC902SP, UC923U, UC926U V2 &
-  \href{https://www.htek.com/product-list/uc900-series-ip-phones/}{Htek UC900 series} \\
+  \href{https://www.htek.com/product-list/uc900-series-ip-phones/}{\localized{Htek UC900
+  series}{Htek-Serie UC900}{Серия UC900 на Htek}} \\
 \addlinespace[2.2mm]
 Mitel & 5220 Dual Mode, 5224 Dual Mode, 5235 Dual Mode,
-  5330, 5340, Navigator (SIP mode) &
-  \href{https://www.mitel.com/partners/partner-locator}{Mitel partners}\newline
+  5330, 5340, Navigator (\localized{SIP mode}{SIP-Modus}{режим SIP}) &
+  \href{https://www.mitel.com/partners/partner-locator}{\localized{Mitel
+  partners}{Mitel-Partner}{Партньори на Mitel}}\newline
   \href{https://www.officephoneshop.com/mitel-business-phones/}{Office Phone Shop} \\
 \addlinespace[2.2mm]
 Poly (Polycom) & VVX 150, VVX 250, VVX 350, VVX 450
   (Poly UC Software, OpenSIP) &
-  \href{https://www.hp.com/us-en/poly/phones/desk-phones.html}{HP Poly desk phones} \\
+  \href{https://www.hp.com/us-en/poly/phones/desk-phones.html}{\localized{HP Poly desk phones}{HP
+  Poly-Tischtelefone}{Телефони HP Poly}} \\
 \addlinespace[2.2mm]
 Sangoma & s300, s405, s500, s705 &
-  \href{https://sangoma.com/partners/hardware-distributor/}{Sangoma distributors} \\
+  \href{https://sangoma.com/partners/hardware-distributor/}{\localized{Sangoma
+  distributors}{Sangoma-Vertrieb}{Дистрибутори на Sangoma}} \\
 \addlinespace[2.2mm]
 Snom & D715, D717, D735, D785, D785N &
-  \href{https://www.snom.com/en/products/desk-phones/d7xx/}{Snom D7xx series}\newline
-  \href{https://www.snom.com/en/partner/distributor-finder/}{Snom distributors} \\
+  \href{https://www.snom.com/en/products/desk-phones/d7xx/}{\localized{Snom D7xx series}{Snom-Serie
+  D7xx}{Серия D7xx на Snom}}\newline
+  \href{https://www.snom.com/en/partner/distributor-finder/}{\localized{Snom
+  distributors}{Snom-Vertrieb}{Дистрибутори на Snom}} \\
 \addlinespace[2.2mm]
 Yealink & SIP-T31P, SIP-T33G, SIP-T46U, SIP-T53, SIP-T54W,
   SIP-T74U, SIP-T77U, SIP-T85W &
-  \href{https://www.yealink.com/en/product-list/ip-phone}{Yealink desk phones} \\
+  \href{https://www.yealink.com/en/product-list/ip-phone}{\localized{Yealink desk
+  phones}{Yealink-Tischtelefone}{Телефони на Yealink}} \\
 \bottomrule
 \end{tabularx}
 
 \newpage
-{\fontsize{25}{29}\selectfont\bfseries Audio codecs shared with the GXP1610\par}
+{\fontsize{25}{29}\selectfont\bfseries \localized{Audio codecs shared with the GXP1610}{Audiocodecs im Vergleich zum GXP1610}{Общи аудиокодеци с GXP1610}\par}
 \vspace{3mm}
-Every phone on page 1 lists both forms of G.711 (PCMA and PCMU) for
+\localized{Every phone on page 1 lists both forms of G.711 (PCMA and PCMU) for
 standard telephone audio. For clearer, wideband speech, look for G.722.
-The phones choose one of their enabled codecs when the call connects.
+The phones choose one of their enabled codecs when the call connects.}
+  {Alle Telefone auf Seite~3 unterstützen beide Varianten von G.711 (PCMA und PCMU) für
+  Standardtelefonie. G.722 bietet Breitbandton für klarere Sprache. Beim Verbindungsaufbau handeln
+  die Telefone einen der beidseitig aktivierten Codecs aus.}
+  {За всеки телефон на стр.~5 са посочени и двата варианта на G.711 (PCMA и PCMU) за стандартен
+  телефонен звук. За по-ясен, широколентов звук потърсете G.722. При свързване телефоните избират
+  общ кодек измежду активираните.}
 
 \vspace{4mm}
 {\small
-\textbf{Yes} = documented support.\quad
-\textbf{No} = absent from the model's full codec list.\quad
+\localized{\textbf{Yes} = documented support.\quad
+\textbf{No} = absent from the model’s full codec list.\quad
 \textbf{?} = unconfirmed.\\
-Select a model name to open its specifications or manual.
+Select a model name to open its specifications or manual.}
+  {\textbf{Ja} = Unterstützung dokumentiert. \textbf{Nein} = fehlt in der vollständigen Codec-Liste
+  des Modells. \textbf{?} = unbestätigt.\\ Ein Klick auf den Modellnamen öffnet das Datenblatt oder
+  Handbuch.}
+  {\textbf{Да} = документирана поддръжка. \textbf{Не} = липсва в пълния списък с кодеци за модела.
+  \textbf{?} = непотвърдена поддръжка.\\ Изберете модел, за да отворите спецификацията или
+  ръководството му.}
 \par}
 
 \vspace{2mm}
@@ -102,82 +146,99 @@ Select a model name to open its specifications or manual.
 \renewcommand{\arraystretch}{1.3}
 \begin{tabularx}{\linewidth}{@{}Y *{7}{c}@{}}
 \toprule
-\textbf{Brand and model} & \textbf{PCMA} & \textbf{PCMU} & \textbf{G.722} &
+\textbf{\localized{Brand and model}{Marke und Modell}{Марка и модел}} & \textbf{PCMA} & \textbf{PCMU} & \textbf{G.722} &
   \textbf{G.723.1} & \textbf{G.726-32} & \textbf{G.729} & \textbf{iLBC} \\
 \midrule
 Akuvox \href{https://www.businesscom.cz/images_obsah/akuvox/r49g/akuvox-r49g-admin-guide-v3-en.pdf}{R49G}
-  & Yes & Yes & Yes & No & No & Yes & Yes \\
+  & \yes & \yes & \yes & \no & \no & \yes & \yes \\
 ALE \href{https://www.aledevice.com/uploads/um-h2-h2p-deskphone-v1-en.pdf\#page=94}{H2, H2P}
-  & Yes & Yes & Yes & ? & Yes & Yes & Yes \\
+  & \yes & \yes & \yes & ? & \yes & \yes & \yes \\
 ATCOM \href{https://www.atcom.cn/uploadfile/2016/0105/A10(1)\%20and\%20A10(1)W_User-Manual.pdf\#page=6}{A10, A11, A10W, A11W}
-  & Yes & Yes & Yes & No & Yes & Yes & Yes \\
+  & \yes & \yes & \yes & \no & \yes & \yes & \yes \\
 Escene \href{https://www.iphonik.com/assets/img/ESCENE/ES205-P.pdf\#page=2}{ES205},
   \href{https://www.iphonik.com/assets/img/ESCENE/ES282-PC.pdf\#page=2}{ES282-PC}
-  & Yes & Yes & Yes & ? & ? & Yes & Yes \\
+  & \yes & \yes & \yes & ? & ? & \yes & \yes \\
 \midrule
 Fanvil \href{https://www.intant.kz/upload/iblock/ed2/za441yjgs1gi46johp5fomjqcj72rn3l/Fanvil_V60P_V60W_User\%2BManual.pdf\#page=121}{V60P},
   \href{https://manualzz.com/doc/81217422/fanvil-v62-pro-user-manual}{V62 Pro}
-  & Yes & Yes & Yes & Yes & Yes & Yes & Yes \\
+  & \yes & \yes & \yes & \yes & \yes & \yes & \yes \\
 Fanvil \href{https://download.fanvil.com/cloud\%20book-C600-hw2.0/Marketing\%20file/Product\%20Files/X-Series/X1/X1\%26X1P_User_Manual_EN.pdf\#page=52}{X1},
   \href{https://www.fanvil.com/Uploads/Temp/download/20200109/5e16c31bac331.pdf\#page=50}{X2C},
   \href{https://www.fanvil.com/upload/files/20211211/1602nn4424.pdf}{X3S},
   \href{https://buyonlinephones.ca/wp-content/uploads/2023/04/X4_X4G_User_Manual.pdf\#page=62}{X4},
   \href{https://www.fanvil.com/Uploads/Temp/download/20191029/5db79d88a1f93.pdf}{X5S},
   \href{https://download.fanvil.com/cloud\%20book-C600-hw2.0/Marketing\%20file/Product\%20Files/X-Series/X6/X6_dataSheet.pdf}{X6}
-  & Yes & Yes & Yes & Yes & Yes & Yes & Yes \\
+  & \yes & \yes & \yes & \yes & \yes & \yes & \yes \\
 Fanvil \href{https://www.fanvil.com/upload/files/20230727/11154l4x0h.pdf\#page=2}{X2P}
-  & Yes & Yes & Yes & Yes & Yes & Yes & ? \\
+  & \yes & \yes & \yes & \yes & \yes & \yes & ? \\
 Fanvil \href{https://www.fanvil.com/Uploads/Temp/download/20210107/5ff6dbb2b854c.pdf\#page=113}{X3U}
-  & Yes & Yes & Yes & ? & Yes & Yes & Yes \\
+  & \yes & \yes & \yes & ? & \yes & \yes & \yes \\
 Fanvil \href{https://www.fanvil.co.uk/downloads/pdf/fanvil-x4u-datasheet.pdf}{X4U},
   \href{https://fanvil.com/Uploads/Temp/download/20220322/6239a34a5f1b1.pdf}{X5U},
   \href{https://www.fanvil.co.nz/wp-content/uploads/2020/04/X6U-High-end-IP-Phone-X6U-Datasheet.pdf\#page=2}{X6U}
-  & Yes & Yes & Yes & Yes & Yes & Yes & Yes \\
+  & \yes & \yes & \yes & \yes & \yes & \yes & \yes \\
 Fanvil \href{https://www.fanvil.com/upload/files/20230727/140548r8h4.pdf\#page=2}{X7},
   \href{https://www.fanvil.com/upload/files/20210928/1101zj4ft0.pdf\#page=2}{X7C},
   \href{https://www.fanvil.com/Uploads/Temp/download/20211126/61a03c29d289d.pdf\#page=2}{X210},
   \href{https://download.fanvil.com/Marketing/Document/X210i_Datasheet_EN.pdf\#page=2}{X210i}
-  & Yes & Yes & Yes & Yes & Yes & Yes & Yes \\
+  & \yes & \yes & \yes & \yes & \yes & \yes & \yes \\
 Fanvil \href{https://www.fanvil.com/upload/files/20211117/17214pblr4.pdf\#page=2}{X7A}
-  & Yes & Yes & Yes & ? & ? & Yes & Yes \\
+  & \yes & \yes & \yes & ? & ? & \yes & \yes \\
 Fanvil \href{https://www.fanvil.co.uk/downloads/pdf/fanvil-c600-datasheet.pdf\#page=2}{C600}
-  & Yes & Yes & Yes & Yes & ? & Yes & Yes \\
+  & \yes & \yes & \yes & \yes & ? & \yes & \yes \\
 \midrule
 Flyingvoice \href{https://www.flyingvoice.com/Uploads/Temp/downloads/20220124/FLYINGVOICE_FIP11C\%28P\%29_Datasheet.pdf\#page=2}{FIP11C, FIP11CP},
   \href{https://www.flyingvoice.com/Uploads/Temp/downloads/20250212/Flyingvoice_P23\%20Series_datasheet_V2.3_20250212.pdf\#page=2}{P23G, P23GW}
-  & Yes & Yes & Yes & Yes & ? & Yes & Yes \\
+  & \yes & \yes & \yes & \yes & ? & \yes & \yes \\
 Htek \href{https://www.htek.com/upfile/File/202401/04/Htek_UC902SP_Datasheet.pdf\#page=2}{UC902SP},
   \href{https://www.htek.com/upfile/File/202302/27/Htek_UC923U_Datasheet.pdf\#page=2}{UC923U},
   \href{https://www.htek.com/wp-content/uploads/2025/10/Htek_UC926U-V2_Datasheet-1.pdf\#page=2}{UC926U V2}
-  & Yes & Yes & Yes & Yes & Yes & Yes & Yes \\
-Mitel \href{https://productdocuments.mitel.com/doc_finder/UG/EN/WebConfigHelp_User_6.0/SIP_Features.htm}{5220, 5224, 5235, 5330, 5340, Navigator} (SIP mode)
-  & Yes & Yes & ? & ? & ? & Yes & ? \\
+  & \yes & \yes & \yes & \yes & \yes & \yes & \yes \\
+Mitel
+  \href{https://productdocuments.mitel.com/doc_finder/UG/EN/WebConfigHelp_User_6.0/SIP_Features.htm}{5220,
+  5224, 5235, 5330, 5340, Navigator} (\localized{SIP mode}{SIP-Modus}{режим SIP})
+  & \yes & \yes & ? & ? & ? & \yes & ? \\
 Poly \href{https://kaas.hpcloud.hp.com/pdf-public/pdf_9122088_en-US-1.pdf\#page=160}{VVX 150, 250, 350, 450} (OpenSIP)
-  & Yes & Yes & Yes & No & No & Yes & Yes \\
+  & \yes & \yes & \yes & \no & \no & \yes & \yes \\
 Sangoma \href{https://sangomakb.atlassian.net/wiki/spaces/Phones/pages/20939354/}{s300, s405, s500, s705}
-  & Yes & Yes & Yes & Yes & Yes & Yes & Yes \\
+  & \yes & \yes & \yes & \yes & \yes & \yes & \yes \\
 Snom \href{https://dsg.snom.com/m/products/d715/en/latest.pdf}{D715},
   \href{https://dsg.snom.com/m/products/d717/en/latest.pdf}{D717},
   \href{https://dsg.snom.com/m/products/d735/en/latest.pdf}{D735},
   \href{https://service.snom.com/download/attachments/234332266/Snom_D785-D785_en.pdf?api=v2\#page=3}{D785, D785N}
-  & Yes & Yes & Yes & ? & ? & Yes & ? \\
+  & \yes & \yes & \yes & ? & ? & \yes & ? \\
 Yealink SIP-\href{https://support.yealink.com/docs/sip-t31g-t31p-t31/audio-codecs/000d9c1c189c4f7eae2b14cb51308b74}{T31P},
   \href{https://support.yealink.com/docs/sip-t33p-g/audio-codecs/8cd0dd47b7e840f0a23a505fb94b7912}{T33G},
   \href{https://support.yealink.com/docs/sip-t46u/audio-codecs/6b2b2c34bf0c4b5f994b7fcad0b8f67d}{T46U},
   \href{https://support.yealink.com/docs/sip-t53/audio-codecs/55243da8ba174703b40164864ea94a43}{T53},
   \href{https://support.yealink.com/docs/sip-t54w/audio-codecs/1777447bbc494f59bede0a2e1f5572ce}{T54W}
-  & Yes & Yes & Yes & ? & Yes & Yes & Yes \\
+  & \yes & \yes & \yes & ? & \yes & \yes & \yes \\
 Yealink SIP-\href{https://support.yealink.com/docs/sip-t74u/yealink-sip-t74u-datasheet/7dc3fc65de3b436b83c6c06750faa2bf}{T74U},
   \href{https://support.yealink.com/docs/sip-t77u/yealink-sip-t77u-datasheet/d5b40ffeee3f461fbc53b9006c0a14ab}{T77U},
   \href{https://support.yealink.com/docs/sip-t85w/yealink-sip-t85w-datasheet/4d6a6d5f370e48fca7171f3b61ae5134}{T85W}
-  & Yes & Yes & Yes & Yes & ? & Yes & Yes \\
+  & \yes & \yes & \yes & \yes & ? & \yes & \yes \\
 \bottomrule
 \end{tabularx}\par}
 
 \vspace{3mm}
-{\small The columns follow the
-\href{https://www.grandstream.com/hubfs/Product_Documentation/datasheet_gxp1610_1615_english.pdf\#page=2}{GXP1610 datasheet}.
+{\small \localized{The columns follow the
+\datasheet{GXP1610 datasheet}.
 G.726-32 requires the 32 kbit/s mode. G.729 includes its A and B variants.
 A question mark also covers cases where the datasheet and codec settings disagree.
-Page 1 gives the results of actual calls.\par}
+Page 1 gives the results of actual calls.}
+  {Die Spalten entsprechen dem \datasheet{Datenblatt des GXP1610}. G.726-32 setzt den Modus mit
+  32~kbit/s voraus. G.729 umfasst auch die Varianten A und B. Ein Fragezeichen steht auch dann,
+  wenn sich Datenblatt und Codec-Einstellungen widersprechen. Die Ergebnisse der Testanrufe stehen
+  auf Seite~3.}
+  {\raggedright Колоните следват \datasheet{спецификацията на GXP1610}. G.726-32 изисква режим
+  32~kbit/s. G.729 включва вариантите A и B. Знакът „?“ означава също, че има разминаване между
+  спецификацията и настройките за кодеците. Резултатите от пробните разговори са на стр.~5.}\par}
+}
+
+\begin{document}
+\edition=0 \phoneguide
+\clearpage
+\edition=1 \phoneguide
+\clearpage
+\edition=2 \bulgarianfont \phoneguide
 \end{document}
