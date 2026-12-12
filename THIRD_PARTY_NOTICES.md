@@ -9,8 +9,11 @@ Known items to verify before any public binary or device shipment:
 
 - Alpine Linux packages and Linux kernel: per-package licenses and corresponding
   source obligations.
-- libnetfilter_queue / netfilter components: GPL-related obligations may apply,
-  especially to `voider-nfqd`.
+- Netfilter: `voider-nfqd` uses the Linux Netlink interface directly and links
+  only to musl. The image ships the unmodified `conntrack` command from the
+  signed Alpine conntrack-tools APK. Its archive and binary hashes are in
+  `config/build-dependencies.json`. Include the applicable GPL notices and
+  corresponding source for that command and the other shipped Netfilter tools.
 - OpenSSL / libcrypto: preserve applicable notices and license terms.
 - Tor, OpenSSH, WireGuard tools, BusyBox, iptables/nftables-related packages,
   chrony, curl/wget, and other image packages: preserve per-package licenses.

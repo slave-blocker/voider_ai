@@ -1,4 +1,3 @@
-#include "voider_addresses.hpp"
 #include "voider_nft.hpp"
 #include <arpa/inet.h>
 
@@ -45,7 +44,9 @@ static int server_wg_port(int x){
 // Keep X (this box's slot) distinct from s (the imported certificate index).
 static void media(int x,bool server,bool up){
     auto id=std::to_string(x);
-    in_addr addr{htonl(alias_ip(C,boot_seed(C),server,x))};
+    auto seed=boot_seed();
+    if(!seed)throw std::runtime_error("invalid boot seed");
+    in_addr addr{htonl(alias_ip(seed,server,x))};
     std::string fake=inet_ntoa(addr),real=(server?"10."+id+".1.1":"172.29."+id+".1");
     std::string identity=server?"172.30."+id+".1":"172.29.1.1",rules;
     auto element=[&](std::string map,std::string key,std::string value=""){
@@ -92,7 +93,7 @@ static void server_up(int x){
     check(inside+"addr replace "+address+"/24 dev "+wg);
     check(exec+"wg set "+wg+" listen-port "+std::to_string(server_wg_port(x)));
     check(inside+"link set "+wg+" up");
-    std::string q=std::to_string(1000+x);
+    std::string q=std::to_string(SERVER_QUEUE_BASE+x);
     // SIP is untracked on either port. The translator alone edits SIP/SDP.
     std::string rules="add table ip slot\ndelete table ip slot\ntable ip slot {\n"
         " chain sip { type filter hook prerouting priority raw; policy accept;\n"

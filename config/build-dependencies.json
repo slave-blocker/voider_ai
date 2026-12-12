@@ -436,14 +436,6 @@
       "sha256": "263e5e6bb9f48f0d399ec1c70a57acde88b6c46767fbb25f4bcfe352a91ffbe1"
     },
     {
-      "name": "libmnl",
-      "version": "1.0.5-r2",
-      "origin": "libmnl",
-      "file": "libmnl-1.0.5-r2.apk",
-      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/aarch64/libmnl-1.0.5-r2.apk",
-      "sha256": "9b43d814e521455d7cf2d63a3109013c590402439b39494fbeeb03d0211f3cfd"
-    },
-    {
       "name": "libmount",
       "version": "2.42.4-r3",
       "origin": "util-linux",
@@ -458,38 +450,6 @@
       "file": "libncursesw-6.6_p20261114-r0.apk",
       "url": "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/aarch64/libncursesw-6.6_p20261114-r0.apk",
       "sha256": "33a6a5597ced274e2db7de049b19a186444e166b405037646bf69e2280caa170"
-    },
-    {
-      "name": "libnetfilter_queue",
-      "version": "1.0.5-r2",
-      "origin": "libnetfilter_queue",
-      "file": "libnetfilter_queue-1.0.5-r2.apk",
-      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/aarch64/libnetfilter_queue-1.0.5-r2.apk",
-      "sha256": "ecda243be31d6e5bec655d1b42a03174fca91e8dd3e842f8ddda3e9b5e2e24c6"
-    },
-    {
-      "name": "libnetfilter_queue-dev",
-      "version": "1.0.5-r2",
-      "origin": "libnetfilter_queue",
-      "file": "libnetfilter_queue-dev-1.0.5-r2.apk",
-      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/aarch64/libnetfilter_queue-dev-1.0.5-r2.apk",
-      "sha256": "e813fb14958b8e47df45b17674d655e7aca28614dac1e427e2ead4adc79f5174"
-    },
-    {
-      "name": "libnfnetlink",
-      "version": "1.0.2-r3",
-      "origin": "libnfnetlink",
-      "file": "libnfnetlink-1.0.2-r3.apk",
-      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/aarch64/libnfnetlink-1.0.2-r3.apk",
-      "sha256": "c4483370a90a61b1743d3e6f45f52d00a98c78fafb79e1368a8ccfdb13158fb1"
-    },
-    {
-      "name": "libnfnetlink-dev",
-      "version": "1.0.2-r3",
-      "origin": "libnfnetlink",
-      "file": "libnfnetlink-dev-1.0.2-r3.apk",
-      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/aarch64/libnfnetlink-dev-1.0.2-r3.apk",
-      "sha256": "bd194e24ce58d88a307d22b6dc6dc79c17471b7cf28b31e19b32bb413ad5fd9f"
     },
     {
       "name": "libpanelw",
@@ -1158,22 +1118,6 @@
       "sha256": "486f81524c94e6ce745de1bbdf8c17fc59b64a4863341b3f3a197a6c0eeecce5"
     },
     {
-      "name": "conntrack-tools",
-      "version": "1.4.9-r0",
-      "origin": "conntrack-tools",
-      "file": "conntrack-tools-1.4.9-r0.apk",
-      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/aarch64/conntrack-tools-1.4.9-r0.apk",
-      "sha256": "807b4698b3914796fb063d9addb592f76c43ecb885a59cfb204fb194dd3faebb"
-    },
-    {
-      "name": "conntrack-tools-openrc",
-      "version": "1.4.9-r0",
-      "origin": "conntrack-tools",
-      "file": "conntrack-tools-openrc-1.4.9-r0.apk",
-      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/aarch64/conntrack-tools-openrc-1.4.9-r0.apk",
-      "sha256": "0b8ab35137208d681f6a7d18a84d78bfb4c0696633c7d288af6bc377aaf772b9"
-    },
-    {
       "name": "cryptsetup-libs",
       "version": "2.8.8-r0",
       "origin": "cryptsetup",
@@ -1596,30 +1540,6 @@
       "file": "libnetfilter_conntrack-1.1.1-r0.apk",
       "url": "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/aarch64/libnetfilter_conntrack-1.1.1-r0.apk",
       "sha256": "ec0735b83c59eba7b91cf167aea77eeb0b1a4ad71247e3ba7496c8c310ce5080"
-    },
-    {
-      "name": "libnetfilter_cthelper",
-      "version": "1.0.1-r2",
-      "origin": "libnetfilter_cthelper",
-      "file": "libnetfilter_cthelper-1.0.1-r2.apk",
-      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/aarch64/libnetfilter_cthelper-1.0.1-r2.apk",
-      "sha256": "4e6e1964396dbd60f1dd6242ae92f0faa861b83ea7f841e989b0a494b57cd18c"
-    },
-    {
-      "name": "libnetfilter_cttimeout",
-      "version": "1.0.1-r2",
-      "origin": "libnetfilter_cttimeout",
-      "file": "libnetfilter_cttimeout-1.0.1-r2.apk",
-      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/aarch64/libnetfilter_cttimeout-1.0.1-r2.apk",
-      "sha256": "05bdbbfd213619af87217d9f9cf6815e06fd5ea8fb4378a3810605a12f05a021"
-    },
-    {
-      "name": "libnetfilter_queue",
-      "version": "1.0.5-r2",
-      "origin": "libnetfilter_queue",
-      "file": "libnetfilter_queue-1.0.5-r2.apk",
-      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/aarch64/libnetfilter_queue-1.0.5-r2.apk",
-      "sha256": "ecda243be31d6e5bec655d1b42a03174fca91e8dd3e842f8ddda3e9b5e2e24c6"
     },
     {
       "name": "libnfnetlink",
@@ -2206,5 +2126,14 @@
       "sha256": "550368c84713ae0b199e2acdeb2151310b97688f2c8cc89f71ffa8870dc03d30"
     }
   ],
-  "source_date_epoch": 1796428800
+  "conntrack": {
+    "name": "conntrack-tools",
+    "version": "1.4.9-r0",
+    "origin": "conntrack-tools",
+    "file": "conntrack-tools-1.4.9-r0.apk",
+    "url": "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/aarch64/conntrack-tools-1.4.9-r0.apk",
+    "sha256": "807b4698b3914796fb063d9addb592f76c43ecb885a59cfb204fb194dd3faebb",
+    "binary_sha256": "2f54f3636e383c5ab5b32d0555b30ed46279af386bca1749f339787a456eb72b"
+  },
+  "source_date_epoch": 1797033600
 }

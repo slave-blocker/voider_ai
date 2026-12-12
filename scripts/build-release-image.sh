@@ -101,6 +101,7 @@ cp "$REPOS" "$ROOT/etc/apk/repositories"
 
 python3 "$SCRIPT_DIR/locked-packages.py" install image --root "$ROOT"
 python3 "$SCRIPT_DIR/locked-packages.py" installed image --root "$ROOT"
+chroot "$ROOT" /usr/sbin/conntrack -V
 
 for service in devfs dmesg hwdrivers mdev; do
     chroot "$ROOT" rc-update add "$service" sysinit

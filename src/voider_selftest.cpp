@@ -64,7 +64,7 @@ static int build(){
     }
     )want(fs::exists(f),std::string("source file present: ")+f);
     for(auto f:{
-        "src/voider_nfqd.cpp","src/voider_ui.cpp","src/voider_wan.cpp","src/voider_phone.cpp","src/voider_selftest.cpp","src/voider_ipv6_ready.cpp"
+        "src/voider_nfqd.c","src/voider_sip.c","src/voider_ui.cpp","src/voider_wan.cpp","src/voider_phone.cpp","src/voider_selftest.cpp","src/voider_ipv6_ready.cpp"
     }
     )want(fs::exists(f),std::string("source file present: ")+f);
     return fails;

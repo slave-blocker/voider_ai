@@ -48,7 +48,7 @@ mount -o ro,noload,nosuid,nodev,noexec "${loop}p3" "$work/state"
 python3 "$source_tree/scripts/check-release-image.py" --space "$work/boot" "$work/system" "$work/state"
 python3 - "$work" "$source_tree" <<'PY'
 from pathlib import Path
-import hashlib,json,re,struct,sys
+import hashlib,json,re,struct,subprocess,sys
 work,src=map(Path,sys.argv[1:]); root=work/'system'; boot=work/'boot'; state=work/'state'; payload=root/'opt/voider-installer'
 def digest(p):
     h=hashlib.sha256()
@@ -99,6 +99,13 @@ for block in db.split('\n\n'):
     if 'P' in fields: installed[fields['P']]=fields['V']
 lock=json.loads((src/'config/build-dependencies.json').read_text())
 assert installed=={pkg['name']:pkg['version'] for pkg in lock['image']},'image package set differs from lock'
+cli=root/'usr/sbin/conntrack'
+assert not cli.is_symlink() and digest(cli)==lock['conntrack']['binary_sha256']
+assert 'libnetfilter_queue' not in installed and not list(root.rglob('libnetfilter_queue.so*'))
+assert not (root/'usr/sbin/conntrackd').exists()
+dynamic=subprocess.check_output(['readelf','-d',payload/'build/voider-nfqd'],text=True)
+assert re.findall(r'\(NEEDED\).*?\[(.*?)\]',dynamic)==['libc.musl-aarch64.so.1'],dynamic
+print('PASS libc-only SIP worker, pinned conntrack CLI and no NFQUEUE library')
 assert (root/'etc/alpine-release').read_text().strip()==installed['alpine-release'].split('-r')[0]
 assert (boot/'overlays/pitft28-resistive.dtbo').is_file()
 (src/'output/image-package-db.txt').write_text(db)

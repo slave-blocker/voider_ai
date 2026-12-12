@@ -12,14 +12,10 @@ all: $(addprefix $(B)/,$(BINS))
 $(B):
 	mkdir -p $@
 
-$(B)/voider-sip.o: src/voider_sip.c include/voider_sip.h | $(B)
-	$(CC) $(CFLAGS) -Iinclude -c $< -o $@
+$(B)/voider-nfqd: src/voider_nfqd.c src/voider_sip.c include/voider_sip.h include/voider_addresses.h | $(B)
+	$(CC) $(CFLAGS) -Iinclude $(filter %.c,$^) -o $@
 
-$(B)/voider-nfqd: src/voider_nfqd.cpp $(B)/voider-sip.o include/voider_config.hpp | $(B)
-	$(CXX) $(CXXFLAGS) $< $(B)/voider-sip.o -o $@ -lnetfilter_queue
-
-$(B)/voiderctl $(B)/voider-netns: include/voider_nft.hpp
-$(B)/voider-netns $(B)/voider-nfqd: include/voider_addresses.hpp
+$(B)/voiderctl $(B)/voider-netns: include/voider_nft.hpp include/voider_addresses.h
 
 $(B)/voiderctl: src/voiderctl.cpp include/voider_config.hpp include/voider_util.hpp | $(B)
 	$(CXX) $(CXXFLAGS) $< -o $@
@@ -51,7 +47,7 @@ $(B)/voider-publicip: src/voider_publicip.cpp include/voider_config.hpp include/
 $(B)/voider-ipv6-ready: src/voider_ipv6_ready.cpp include/voider_config.hpp include/voider_wan_ipv6.hpp include/voider_util.hpp | $(B)
 	$(CXX) $(CXXFLAGS) $< -o $@
 
-$(addprefix $(B)/,voider-nfqd voider-peerd voider-ui voider-main voider-sync voider-cap2 voider-wan voider-phone voider-holepunch): include/voider_runtime.hpp
+$(addprefix $(B)/,voider-peerd voider-ui voider-main voider-sync voider-cap2 voider-wan voider-phone voider-holepunch): include/voider_runtime.hpp
 
 $(B)/voider-sftp-setup: src/voider_sftp_setup.cpp include/voider_config.hpp include/voider_mailbox.hpp include/voider_util.hpp | $(B)
 	$(CXX) $(CXXFLAGS) $< -o $@
@@ -98,8 +94,10 @@ clean:
 -include tests/Makefile
 
 .PHONY: packet-test
-packet-test: | $(B)
+packet-test: $(B)/voider-nfqd | $(B)
 	$(CC) $(CFLAGS) -Iinclude tests/sip.c src/voider_sip.c -o $(B)/sip-test
 	$(CXX) $(CXXFLAGS) tests/addresses.cpp -o $(B)/addresses-test
+	$(CC) $(CFLAGS) -Iinclude tests/netlink.c src/voider_sip.c -o $(B)/netlink-test
+	$(B)/netlink-test
 	$(B)/sip-test
 	$(B)/addresses-test

@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tarfile
 import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
@@ -86,7 +87,12 @@ def main():
         return
     groups = ('build', 'image') if args.group == 'all' else (args.group,)
     packages = {record['file']: record for group in groups for record in lock[group]}
+    # Alpine bundles the CLI with conntrackd. Only the daemon needs NFQUEUE.
+    tool = lock['conntrack'] if 'image' in groups else None
+    cli = args.root / 'usr/sbin/conntrack'
     if args.action == 'installed':
+        if tool and (cli.is_symlink() or not os.access(cli, os.X_OK) or digest(cli) != tool['binary_sha256']):
+            raise ValueError('missing or altered conntrack CLI')
         installed = {}
         for paragraph in (args.root / 'lib/apk/db/installed').read_text().split('\n\n'):
             fields = dict(line.split(':', 1) for line in paragraph.splitlines() if ':' in line)
@@ -97,6 +103,8 @@ def main():
         if wrong:
             raise ValueError('locked packages missing or different: ' + ', '.join(wrong))
         return
+    if tool:
+        packages[tool['file']] = tool
     if args.action == 'paths':
         for name in sorted(packages):
             print((args.cache / name).resolve())
@@ -115,11 +123,21 @@ def main():
     subprocess.run(['apk', 'verify', *(str(args.cache / name) for name in sorted(packages))], check=True)
     print('Verified ' + str(len(packages)) + ' locked ' + args.group + ' packages', file=sys.stderr)
     if args.action == 'install':
+        if tool:
+            packages.pop(tool['file'])
+            with tarfile.open(args.cache / tool['file'], 'r:gz') as archive:
+                binary = archive.extractfile('usr/sbin/conntrack').read()
+            if hashlib.sha256(binary).hexdigest() != tool['binary_sha256']:
+                raise ValueError('conntrack CLI differs from lock')
         subprocess.run(['apk', '--root', str(args.root), '--arch', lock['arch'], '--initdb',
                         '--keys-dir', str(args.root / 'etc/apk/keys'),
                         '--repositories-file', '/dev/null', '--no-network', '--no-cache',
                         '--no-logfile', 'add',
                         *(str((args.cache / name).resolve()) for name in sorted(packages))], check=True)
+        if tool:
+            with cli.open('xb') as output:
+                output.write(binary)
+            cli.chmod(0o755)
 
 
 if __name__ == '__main__':

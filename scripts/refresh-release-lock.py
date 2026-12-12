@@ -2,6 +2,7 @@
 """Refresh package pins on the freshly installed Alpine Raspberry Pi harness."""
 import datetime
 import hashlib
+import tarfile
 import json
 from pathlib import Path
 import subprocess
@@ -9,13 +10,14 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGES = {
-    "build": """build-base busybox-suid linux-headers openssl openssl-dev libnetfilter_queue-dev
+    "build": """build-base busybox-suid linux-headers openssl openssl-dev
                 git openssh-client-default python3 util-linux parted coreutils dosfstools e2fsprogs tar gzip""",
     "image": """alpine-base linux-rpi raspberrypi-bootloader linux-firmware-brcm
                 linux-firmware-cypress ifupdown-ng iproute2 iptables ip6tables nftables wireguard-tools
-                tor tor-openrc openssh openssh-server-pam openssh-sftp-server conntrack-tools
+                tor tor-openrc openssh openssh-server-pam openssh-sftp-server libnetfilter_conntrack
                 bridge-utils busybox busybox-extras netcat-openbsd wget curl openssl libstdc++
-                libnetfilter_queue libgpiod util-linux e2fsprogs dosfstools tar chrony""",
+                libgpiod util-linux e2fsprogs dosfstools tar chrony""",
+    "conntrack": "conntrack-tools",
 }
 
 
@@ -26,12 +28,13 @@ def refresh(branch):
     lock = {"format": 1, "arch": "aarch64", "alpine": branch}
     old = json.loads(lockfile.read_text())
     for group, roots in PACKAGES.items():
-        query = ["apk", "query", "--from", "repositories", "--recursive", "--format", "json",
+        recurse = [] if group == "conntrack" else ["--recursive"]
+        query = ["apk", "query", "--from", "repositories", *recurse, "--format", "json",
                  "--fields", "name,version,origin,download-url", *roots.split()]
         selected = json.loads(subprocess.check_output(query))
         if not selected:
             raise ValueError(f"no packages resolved for {group}")
-        subprocess.run(["apk", "fetch", "--from", "repositories", "--recursive",
+        subprocess.run(["apk", "fetch", "--from", "repositories", *recurse,
                         "--output", str(cache), *roots.split()], check=True)
         records = []
         for item in sorted(selected, key=lambda p: p["name"]):
@@ -48,7 +51,13 @@ def refresh(branch):
             records.append(dict(name=name, version=version, origin=item["origin"], file=filename,
                                 url=url, sha256=sha))
         subprocess.run(["apk", "verify", *(str(cache / p["file"]) for p in records)], check=True)
-        lock[group] = records
+        if group == "conntrack":
+            tool, = records
+            with tarfile.open(cache / tool["file"], "r:gz") as apk:
+                binary = apk.extractfile("usr/sbin/conntrack").read()
+            lock[group] = dict(tool, binary_sha256=hashlib.sha256(binary).hexdigest())
+        else:
+            lock[group] = records
     previous = {k: v for k, v in old.items() if k != "source_date_epoch"}
     today = datetime.datetime.now(datetime.timezone.utc).date()
     midnight = datetime.datetime.combine(today, datetime.time(), datetime.timezone.utc)

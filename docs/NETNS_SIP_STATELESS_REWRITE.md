@@ -4,6 +4,11 @@ Imported-server SIP is stateless inside `netnsX`. It uses nftables prerouting NO
 NFQUEUE, not conntrack NAT. RTP/SRTP and other non-SIP UDP remain in the kernel
 forwarding/NAT path.
 
+The C daemon uses Linux NETLINK_NETFILTER directly. It reports ready only after
+the kernel acknowledges each queue. The firewall checks the fixed queue numbers
+and alias settings before startup. The image includes only the verified
+`conntrack` command from Alpine's signed conntrack-tools package.
+
 `X` selects the local namespace, handoff address `10.X.1.1`, and `tdsX`. The
 imported bundle supplies server index `s`, which selects `172.29.s.1`. Never
 derive `s` from `X`.
