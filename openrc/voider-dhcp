@@ -1,0 +1,30 @@
+#!/sbin/openrc-run
+description="Voider single phone lease"
+command="/usr/sbin/udhcpd"
+command_args="-f -S /run/voider/udhcpd.conf"
+supervisor="supervise-daemon"
+respawn_delay=3
+respawn_max=5
+respawn_period=60
+depend() {
+    need voider-appliance voider-firewall
+    before voider-phone
+}
+start_pre() {
+    /usr/local/sbin/voider-appliance-boot gate || return 1
+    /usr/local/sbin/voider-phone prepare || return 1
+    touch /run/voider/udhcpd.leases || return 1
+    cat >/run/voider/udhcpd.conf <<'CONF'
+interface eth1
+start 172.16.19.85
+end 172.16.19.85
+option subnet 255.255.255.252
+option router 172.16.19.86
+option dns 172.16.19.86
+option lease 86400
+lease_file /run/voider/udhcpd.leases
+pidfile /run/voider/udhcpd-phone.pid
+auto_time 0
+remaining yes
+CONF
+}

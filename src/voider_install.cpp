@@ -214,7 +214,7 @@ static int verify_factory_layout(){
 
 static int dependencies(){
     const char* commands[]={
-        "ip","iptables","ip6tables","wg","tor","sshd","ssh-keygen","openssl",
+        "ip","nft","iptables","ip6tables","wg","tor","sshd","ssh-keygen","openssl",
         "conntrack","brctl","curl","tar","gpiomon","chronyc","chronyd","nc",
         "rc-service","rc-update","findmnt","lsblk"
     };
@@ -357,6 +357,7 @@ static int copy_payload(bool fresh){
         cp("config/voider.conf","/etc/voider/voider.conf");
     }
     cp("scripts/pitft-bridge","/usr/local/sbin/pitft-bridge");
+    cp("scripts/voider-tor-netns-socks","/usr/local/sbin/voider-tor-netns-socks");
     cp("scripts/voider-tor","/usr/local/sbin/voider-tor");
     chmod("/usr/local/sbin/voider-tor",0755);
     cp("openrc/01-quiet-pitft-console.start","/etc/local.d/01-quiet-pitft-console.start");
@@ -531,6 +532,8 @@ int main(int argc,char** argv){
     rc=copy_payload(fresh);
     if(rc) return install_fail(rc,"INSTALLER PAYLOAD");
 
+    fs::create_directories("/etc/modprobe.d");
+    write_file("/etc/modprobe.d/voider-no-sip-helper.conf","blacklist nf_conntrack_sip\n");
     fs::create_directories("/etc/sysctl.d");
     write_file("/etc/sysctl.d/90-voider-ipv6-router.conf",
         "net.ipv6.conf.all.forwarding=1\nnet.ipv6.conf.eth0.accept_ra=2\n");

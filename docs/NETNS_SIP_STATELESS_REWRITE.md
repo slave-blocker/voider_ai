@@ -1,6 +1,6 @@
 # Imported-server SIP rewrite
 
-Imported-server SIP is stateless inside `netnsX`. It uses raw-table NOTRACK and
+Imported-server SIP is stateless inside `netnsX`. It uses nftables prerouting NOTRACK and
 NFQUEUE, not conntrack NAT. RTP/SRTP and other non-SIP UDP remain in the kernel
 forwarding/NAT path.
 
@@ -48,3 +48,12 @@ Non-SIP return UDP arriving on `wgX` or `tdsX` is DNATed to bridge address
 This seeds equivalent conntrack state from either media direction, so an
 answering phone may wait for inbound RTP without deadlocking the call. The
 phone still sees SIP and media from the same peer identity.
+
+The shared `ip voider_media` table has six NAT rules. Pairing adds the
+destination, caller, identity and ingress checks in one nftables transaction.
+Reloading `inet voider` preserves these entries. Each imported namespace owns
+a separate `ip slot` table. SSH changes replace only the management chain.
+
+Run `make -j2 packet-test` for the address permutations and SIP fixtures.
+The queue supervisor drops to `nobody` with only `CAP_NET_ADMIN`. The C
+translator preserves Call-ID and recalculates both `Content-Length` and `l`.

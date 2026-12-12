@@ -92,7 +92,7 @@ struct Cfg {
     ui_paths_cursor="/run/voider/ui.paths.cursor",
     ui_fb="/dev/fb0",
     ui_tty="/dev/tty2",
-    dhcp_conf="/etc/voider/dhcp/udhcpd.conf",
+    dhcp_conf="/run/voider/udhcpd.conf",
     dhcp_leases="/run/voider/udhcpd.leases",
     dhcp_pid="/run/voider/udhcpd-phone.pid",
     dhcp_start="172.16.19.85",
@@ -304,74 +304,4 @@ static inline std::string key_value(std::istream& input,const std::string& key){
 static inline std::string val(const std::string& path,const std::string& key){
     std::ifstream input(path);
     return key_value(input,key);
-}
-static inline uint32_t fake_seed_value(const Cfg&c){
-    std::ifstream f(c.fake_seed);
-    uint32_t v=0;
-    if(f>>v && v) return v;
-    std::ifstream u("/dev/urandom", std::ios::binary);
-    if(u.read((char*)&v,sizeof(v)) && v){
-    }
-    else v=(uint32_t)time(nullptr)^0xA5A55A5Au;
-    std::error_code mkdir_error;
-    std::filesystem::create_directories(
-        std::filesystem::path(c.fake_seed).parent_path(),mkdir_error);
-    std::ofstream o(c.fake_seed);
-    o<<v<<"\n";
-    return v;
-}
-static inline int fake_a(uint32_t seed) {
-    static const int A[] = {
-        2, 3, 5, 6, 7, 10, 12, 14, 15, 17, 19, 20, 21, 22, 24, 26,
-        27, 28, 29, 30, 31, 33, 34, 35, 37, 38, 40, 41, 42, 43, 45, 46,
-        47, 48, 50, 51, 52, 54, 55, 56, 57, 59, 60, 61, 62, 63, 65, 66,
-        68, 69, 70, 71, 73, 74, 75, 76, 77, 78, 80, 82, 83, 84, 85, 87,
-        88, 89, 90, 92, 94, 95, 96, 97, 98, 99, 101, 102, 103, 104, 105, 106,
-        108, 109, 110, 111, 112, 113, 115, 116, 118, 119, 120, 121, 122, 123, 124, 125,
-        127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 140, 141, 142, 143,
-        144, 145, 146, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 160, 161,
-        162, 163, 164, 165, 166, 167, 168, 169, 171, 172, 173, 174, 175, 176, 177, 178,
-        179, 180, 181, 183, 184, 185, 186, 187, 188, 190, 191, 192, 193, 194, 195, 196,
-        197, 199, 200, 201, 202, 203, 204, 205, 207, 208, 209, 210, 211, 213, 214, 215,
-        216, 217, 218, 219, 220, 222, 223, 224, 225, 226, 227, 228, 229, 230, 231, 232,
-        234, 235, 236, 237, 239, 240, 241, 242, 243, 244, 246, 247, 248, 249, 251, 252
-    }
-    ;
-    return A[seed % (sizeof(A) / sizeof(A[0]))];
-}
-static inline int fake_perm_idx(const Cfg&c,int slot,const std::string&role){
-    uint32_t s=fake_seed_value(c) ^ (role=="server"?0x9e3779b9u:0x51f15eedu);
-    int a=fake_a(s);
-    int b=(s/253u)%253;
-    int n=slot-2;
-    if(n<0)n=0;
-    if(n>252)n=252;
-    return (a*n+b)%253;
-}
-static inline int fake_inv_idx(const Cfg&c,int idx,const std::string&role){
-    uint32_t s=fake_seed_value(c) ^ (role=="server"?0x9e3779b9u:0x51f15eedu);
-    int a=fake_a(s),b=(s/253u)%253;
-    int inv=1;
-    for(int i=1;i<253;i++)if((a*i)%253==1){
-        inv=i;
-        break;
-    }
-    int n=(inv*((idx-b+253)%253))%253;
-    return n+2;
-}
-static inline std::string fake_ip(const Cfg&c,const std::string&role,int slot){
-    int idx=fake_perm_idx(c,slot,role);
-    int base3=(role=="server")?c.fake_server_base3:c.fake_client_base3;
-    int third=base3+(idx/c.fake_width);
-    int fourth=c.fake_host_base+(idx%c.fake_width);
-    return "172.16."+std::to_string(third)+"."+std::to_string(fourth);
-}
-static inline int slot_from_fake_ip(const Cfg&c,const std::string&role,const std::string&ip){
-    unsigned a,b,d,e;
-    if(sscanf(ip.c_str(),"%u.%u.%u.%u",&a,&b,&d,&e)!=4)return 0;
-    if(a!=172||b!=16)return 0;
-    int base3=(role=="server")?c.fake_server_base3:c.fake_client_base3;
-    int idx=((int)d-base3)*c.fake_width+((int)e-c.fake_host_base);
-    if(idx<0||idx>252)return 0;
-    return fake_inv_idx(c,idx,role);
 }

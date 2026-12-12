@@ -1,13 +1,22 @@
 #!/sbin/openrc-run
-description="Voider permanent ingress and call security boundary"
+description="Voider ingress and call security boundary"
 depend() {
     need voider-appliance
     before networking voider-wan voider-phone chronyd tor sshd voider-nfqd voider
 }
 start() {
     /usr/local/sbin/voider-appliance-boot gate || return 1
-    /usr/local/sbin/voiderctl sysctl || return 1
-    /usr/local/sbin/voiderctl rules reload
+    /usr/local/sbin/voiderctl rules reload || return 1
+    echo "0 0" >/proc/sys/net/ipv4/ping_group_range || return 1
+    # Forwarding resets IPv4 defaults. Apply per-interface settings last.
+    sysctl -q -w net.ipv4.ip_forward=1 net.ipv6.conf.all.forwarding=1 \
+        net.ipv4.conf.all.rp_filter=0 net.ipv4.conf.default.rp_filter=0 \
+        net.ipv4.conf.eth0.rp_filter=1 net.ipv4.conf.eth1.rp_filter=0 \
+        net.ipv4.conf.eth0.accept_local=0 net.ipv4.conf.eth1.accept_local=1 \
+        net.ipv4.conf.default.accept_local=1 || return 1
+    [ ! -e /proc/sys/net/netfilter/nf_conntrack_helper ] ||
+        sysctl -q -w net.netfilter.nf_conntrack_helper=0 || return 1
+    [ ! -d /sys/module/nf_conntrack_sip ] || modprobe -r nf_conntrack_sip
 }
 stop() {
     /usr/local/sbin/voiderctl rules clear

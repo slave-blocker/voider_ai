@@ -251,6 +251,8 @@ static int setup_slots(bool clean=true){
         bool authorized=role=="client"&&authorized_client_slot(slot);
         if(!authorized){
             std::error_code error;
+            auto incoming=vmb::root(C,role,slot)/"in";
+            if(vu::mounted(incoming.string())&&umount2(incoming.c_str(),MNT_DETACH))failures++;
             fs::remove(vmb::keys(C,role,slot),error);
             if(error)failures++;
         }
@@ -379,7 +381,7 @@ static void setup_tor(){
     fs::create_directories(C.tor_hs_dir);
     fs::create_directories(C.tor_dot_dir);
     // Ensure the dummy IP exists before Tor tries to bind the netns SOCKS port.
-    run("/usr/local/sbin/voider-tor-netns-socks start 2>/dev/null || true");
+    if(run("/usr/local/sbin/voider-tor-netns-socks start"))throw std::runtime_error("SOCKS interface");
 
     // Preserve existing onion identity files; only repair owner/perms.
     run("chown -R tor:tor /var/lib/tor 2>/dev/null || chown -R tor /var/lib/tor 2>/dev/null || true");

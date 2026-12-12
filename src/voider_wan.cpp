@@ -131,7 +131,6 @@ static void write_status(const std::string& s){
 static int start(){
     std::filesystem::create_directories("/run/voider");
     ensure_ipv6_router_ra();
-    vu::run("/usr/local/sbin/voider-tor-netns-socks start");
     if(!C.wan_dhcp_enabled){
         write_status("disabled");
         return 0;
@@ -167,7 +166,7 @@ static int replace_stale_lease(){
 static int recover(bool prepare=true){
     vr::Lock lock("/run/voider/wan-recovery.lock");
     if(!lock.held())return 0;
-    if(prepare){ensure_ipv6_router_ra();vu::run("/usr/local/sbin/voider-tor-netns-socks start");}
+    if(prepare){ensure_ipv6_router_ra();if(vu::run("/usr/local/sbin/voider-tor-netns-socks start"))return 11;}
     if(!carrier()){
         write_status("link-down");
         return 10;
@@ -186,7 +185,6 @@ static int recover(bool prepare=true){
 static int monitor(){
     vr::Lock owner("/run/voider/wan-monitor.lock");if(!owner.held())return 1;
     ensure_ipv6_router_ra();
-    vu::run("/usr/local/sbin/voider-tor-netns-socks start");
     while(true){
         recover(false);
         std::this_thread::sleep_for(std::chrono::seconds(C.wan_monitor_sec));

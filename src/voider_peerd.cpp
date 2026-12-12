@@ -2,6 +2,7 @@
 //   authenticated LAN -> direct WireGuard -> WireGuard hole punch -> Tor.
 
 #include <arpa/inet.h>
+#include "voider_ping.hpp"
 #include <fcntl.h>
 #include <net/if.h>
 #include <netinet/in.h>
@@ -438,7 +439,7 @@ static bool tunnel_ping(const Peer& peer,bool tor){
     std::string iface=tor?tor_interface(peer):(client?"wg0":"wg"+id);
     std::string target=tor?"172.27."+std::to_string(peer.cert_slot)+(client?".2":".1"):
         (client?"172.31.0."+id:"172.31.0.1");
-    return run(netns(peer)+"ping -I "+iface+" -c1 -W"+std::to_string(tor?TOR_PING_SECONDS:1)+' '+target+" >/dev/null 2>&1")==0;
+    return echo_probe(client?"":"/run/netns/netns"+id,iface,target,tor?TOR_PING_SECONDS:1);
 }
 
 static bool select_tor_route(Peer& peer){
@@ -612,7 +613,8 @@ static void reset(Peer& peer,const std::string& reason){
 static void initialize(Peer& peer){
     peer.cert_slot=imported_index(peer);
     {std::lock_guard<std::mutex> guard(setup_mutex);
-     run("/usr/local/sbin/voider-netns "+peer.role+"-up "+std::to_string(peer.id)+" >/dev/null 2>&1");}
+     if(run("/usr/local/sbin/voider-netns "+peer.role+"-up "+std::to_string(peer.id)+" >/dev/null"))
+         throw std::runtime_error("network setup failed");}
     reset(peer,"slot-start");
 }
 
@@ -920,7 +922,7 @@ static void worker(Peer& peer,LanDiscovery& lan){
             peer.shared.method=connected?peer.selected:Method::None;
             peer.shared.state=connected?"connected":(peer.was_up||peer.phase==Phase::Backoff?"offline":"connecting");
             peer.shared.updated=Clock::now();
-            peer.shared.wake.wait_for(guard,std::chrono::milliseconds(100),[&]{return peer.stop||!running||!peer.shared.request.empty();});
+            peer.shared.wake.wait_for(guard,std::chrono::milliseconds(peer.phase==Phase::Up?750:100),[&]{return peer.stop||!running||!peer.shared.request.empty();});
         }
     }catch(const std::exception& e){log(peer,std::string("worker error: ")+e.what());}
     cancel_job(peer);cleanup_hole(peer);stop_tor(peer);disable_wireguard(peer);
@@ -928,9 +930,10 @@ static void worker(Peer& peer,LanDiscovery& lan){
     if(peer.role=="server")fs::remove("/run/voider/nfqd-server-"+std::to_string(peer.id)+".status");
     if(!stopped_request.empty()||!fs::exists(peer_conf(peer))){
         std::lock_guard<std::mutex> guard(setup_mutex);
-        run("/usr/local/sbin/voider-netns "+peer.role+"-down "+std::to_string(peer.id)+" >/dev/null 2>&1");
+        bool ok=run("/usr/local/sbin/voider-netns "+peer.role+"-down "+std::to_string(peer.id)+" >/dev/null")==0;
+        if(!ok)log(peer,"network teardown failed");
+        if(!stopped_request.empty())acknowledge(stopped_request,ok);
     }
-    if(!stopped_request.empty())acknowledge(stopped_request,true);
     peer.done=true;
 }
 
@@ -1082,7 +1085,15 @@ int main(int argc,char** argv){
     while(running){
         lan.poll(peers);
         if(Clock::now()>=next){
-            paths=path_mask(vta::canonical(cfg().transports_available));
+            // A bound config file may be in the middle of a write or rollback.
+            // Only observe it outside the controller's mutation lock.
+            {
+                vr::Lock control("/run/voider/control.lock");
+                if(control.held()){
+                    Cfg saved=cfg();
+                    if(saved.config_valid)paths=path_mask(vta::canonical(saved.transports_available));
+                }
+            }
             ntp_ready=local_ntp_ready(cap("timeout 2 chronyc tracking 2>/dev/null"));
             if(ntp_ready&&!fs::exists("/run/voider/clock-initialized"))vr::publish("/run/voider/clock-initialized","synchronized\n");
             reconcile(peers,lan);requested_resets(peers);write_status(peers);

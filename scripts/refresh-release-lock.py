@@ -12,7 +12,7 @@ PACKAGES = {
     "build": """build-base busybox-suid linux-headers openssl openssl-dev libnetfilter_queue-dev
                 git openssh-client-default python3 util-linux parted coreutils dosfstools e2fsprogs tar gzip""",
     "image": """alpine-base linux-rpi raspberrypi-bootloader linux-firmware-brcm
-                linux-firmware-cypress ifupdown-ng iproute2 iptables ip6tables wireguard-tools
+                linux-firmware-cypress ifupdown-ng iproute2 iptables ip6tables nftables wireguard-tools
                 tor tor-openrc openssh openssh-server-pam openssh-sftp-server conntrack-tools
                 bridge-utils busybox busybox-extras netcat-openbsd wget curl openssl libstdc++
                 libnetfilter_queue libgpiod util-linux e2fsprogs dosfstools tar chrony""",

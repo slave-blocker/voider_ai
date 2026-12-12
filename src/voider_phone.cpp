@@ -22,18 +22,10 @@ static bool reachable(){
 static bool lease_seen(){
     return vu::exists_nonempty(C.dhcp_leases);
 }
-static bool dhcp_alive(){
-    std::string pid=vu::read1(C.dhcp_pid);
-    return !pid.empty()&&std::system(("kill -0 "+pid+" 2>/dev/null").c_str())==0;
-}
 static int prepare(){
     std::filesystem::create_directories("/run/voider");
-    vu::run("ip link set "+C.phone_if+" up");
+    if(vu::run("ip link set "+C.phone_if+" up"))return 1;
     return vu::run("ip addr replace "+C.phone_gw+"/"+std::to_string(C.dhcp_cidr)+" dev "+C.phone_if);
-}
-static int dhcp(){
-    prepare();
-    return vu::exit_status(std::system("/usr/local/sbin/voider-dhcp start >/run/voider/last-phone-dhcp 2>&1"));
 }
 // DHCP lease is useful evidence, but reachability of 172.16.19.85 is decisive.
 static void write_status(){
@@ -47,16 +39,14 @@ static void write_status(){
 static int recover(){
     vr::Lock lock("/run/voider/phone-recovery.lock");
     if(!lock.held())return 0;
-    prepare();
-    if(C.dhcp_enabled&&!dhcp_alive())dhcp();
+    if(prepare())return 1;
     write_status();
     return 0;
 }
 static int monitor(){
     vr::Lock owner("/run/voider/phone-monitor.lock");if(!owner.held())return 1;
-    prepare();
     while(true){
-        recover();
+        if(recover())return 1;
         std::this_thread::sleep_for(std::chrono::seconds(C.phone_probe_sec));
     }
     return 0;
@@ -70,12 +60,12 @@ int main(int ac,char**av){
     C=cfg();
     std::string c=ac>1?av[1]:"status";
     if(c=="--healthcheck")return vr::fresh(C.phone_status,15000)?0:1;
-    if(c=="prepare"||c=="dhcp"){
-        vr::Lock lock("/run/voider/phone-recovery.lock");return lock.held()?(c=="prepare"?prepare():dhcp()):12;
+    if(c=="prepare"){
+        vr::Lock lock("/run/voider/phone-recovery.lock");return lock.held()?prepare():12;
     }
     if(c=="recover")return recover();
     if(c=="monitor")return monitor();
     if(c=="status")return status();
-    std::cerr<<"usage: voider-phone prepare|dhcp|recover|monitor|status\n";
+    std::cerr<<"usage: voider-phone prepare|recover|monitor|status\n";
     return 2;
 }

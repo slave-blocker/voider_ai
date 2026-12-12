@@ -14,7 +14,7 @@ error_log="$output_log"
 healthcheck_delay=20
 healthcheck_timer=10
 depend(){
-    need voider-appliance voider-firewall
+    need voider-appliance voider-firewall voider-dhcp
     before voider
 }
 

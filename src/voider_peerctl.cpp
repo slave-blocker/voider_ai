@@ -116,8 +116,7 @@ static int show(const std::string&r,int id){
     return 0;
 }
 static int remove_peer(const std::string&r,int id){
-    run("rm -rf "+shq(dir(r,id))+" "+shq(pconf(r,id)));
-    return 0;
+    return run("rm -rf "+shq(dir(r,id))+" "+shq(pconf(r,id)));
 }
 int main(int ac,char**av){
     umask(0077);

@@ -520,11 +520,7 @@ static int import_usb(const std::string&role,const std::string&id,const std::str
     std::string key="/etc/voider/private/sftp-"+role+"-"+id+".key";
     copy_file(bundle.dir+"/meta/sftp_key",key);require(chmod(key.c_str(),0600)==0,"USB KEY PERMISSIONS FAILED");
     set_conf_value(pconf(role,id),"SFTP_KEY",key);set_conf_value(pconf(role,id),"USB_FP",bundle.fp);
-    fs::create_directories(C.usb_import_dir);
-    std::string imported=C.usb_import_dir+"/"+bundle.fp;
-    // Validated private staging is copied only after the USB mount is closed.
-    fs::remove_all(imported);
-    command("cp -a "+shq(bundle.dir)+" "+shq(imported),"USB IMPORT FAILED");
+    // Only the installed slot and revocation fingerprint survive staging.
     write_file(C.usb_fp_dir+"/import-"+role+"-"+id+".sha256",bundle.fp+"\n");
     std::cout<<"FINGERPRINT "<<bundle.fp<<"\n";safe_to_remove();return 0;
 }

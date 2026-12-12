@@ -71,7 +71,7 @@ static int build(){
 }
 static int deps(){
     for(auto c:{
-        "ip","udhcpc","udhcpd","wg","tor","ssh-keygen","openssl","iptables","ip6tables","conntrack","nc"
+        "ip","nft","udhcpc","udhcpd","wg","tor","ssh-keygen","openssl","iptables","ip6tables","conntrack","nc"
     }
     )soft(cmd(c),std::string("runtime command visible: ")+c);
     soft(fs::exists("/sbin/openrc")||fs::exists("/sbin/rc-service"),"OpenRC visible");
@@ -273,41 +273,9 @@ static int tundup_model(){
          "Tor hidden service exposes 253 inbound tundup ports, not 506");
     want(doc.find("Never derive s from X")!=std::string::npos,
          "X and the imported remote certificate slot remain separate documented identities");
-    auto nfqd=read_file("src/voider_nfqd.cpp");
-    auto netns=read_file("src/voider_netns.cpp");
     auto sipdoc=read_file("docs/NETNS_SIP_STATELESS_REWRITE.md");
-    want(netns.find("server_wg_port")!=std::string::npos,
-         "imported WireGuard listeners use and restore their advertised fixed port");
-    want(nfqd.find("--netns-server")!=std::string::npos&&
-         nfqd.find("netns_server_rewrite")!=std::string::npos,
-         "netns imported-server SIP rewrite is implemented in NFQUEUE");
-    want(nfqd.find("out = repl(out, natid, C.phone_ip);")==std::string::npos&&
-         nfqd.find("SIP called identity must remain the logical")!=std::string::npos,
-         "netns inbound preserves logical called identity in SIP payload while IP dst goes to phone");
- want(nfqd.find("ip->check = htons(csum(ip, ihl));")!=std::string::npos&&
- nfqd.find("udp->check = htons(udp4_checksum(ip, udp, pay, new_payload.size()));")!=std::string::npos,
- "NFQUEUE rebuilt IPv4/UDP SIP checksums are stored in network byte order");
-    want(nfqd.find("out = repl(out, src, fake)")!=std::string::npos&&
-         nfqd.find("server-side incoming SIP from 172.29.X.1")!=std::string::npos,
-         "normalize_in rewrites real incoming SIP source occurrences to fake IP in payload");
-    auto ctl=read_file("src/voiderctl.cpp");
-    want(ctl.find("172.29.1.1 -p udp --sport")!=std::string::npos&&
-         ctl.find("PHONE_IF must be off")!=std::string::npos,
-         "phone_out rewritten SIP has FORWARD allow and PHONE_IF rp_filter disabled");
-    want(ctl.find("--dport 10000:20000")!=std::string::npos&&
-         ctl.find("-p udp ! --dport \"+sip+\" -j ACCEPT")==std::string::npos,
-         "phone INPUT keeps a bounded media range instead of accepting every non-SIP UDP port");
-    want(ctl.find("! --dport \"+sip+\" ! --sport \"+sip+\" -j ACCEPT")!=std::string::npos,
-         "forwarded RTP follows SDP-selected UDP ports only across phone and call interfaces");
-    want(netns.find("add_netns_sip_nfq")!=std::string::npos&&
-         netns.find("! --dport")!=std::string::npos&&netns.find("! --sport")!=std::string::npos,
-         "netns SIP is excluded from NAT and sent to raw NOTRACK NFQUEUE");
-    want(netns.find("bridge_ip=\"172.30.\"+xS+\".1\"")!=std::string::npos&&
-         netns.find("DNAT --to-destination \"+bridge_ip")!=std::string::npos&&
-         netns.find("A direct-IP phone is allowed to wait for inbound RTP")!=std::string::npos&&
-         netns.find("netnsX returns inbound media as handoff -> bridge")!=std::string::npos&&
-         netns.find("PREROUTING -i br\"+xS")!=std::string::npos,
-         "RTP/SRTP can seed phone translation from either direction without callee-first conntrack");
+    want(fs::exists("src/voider_sip.c")&&fs::exists("tests/sip.c"),
+         "C packet translator and packet fixtures are present");
     want(sipdoc.find("not conntrack NAT")!=std::string::npos,
          "docs state imported-server SIP is stateless, not conntrack NAT");
     want(secure.find("sequence exhaustion")!=std::string::npos,

@@ -370,11 +370,11 @@ static int import_device(const std::string&dev){
     return 0;
 }
 
-static void reject_fp(const std::string&role,int slot){
-    std::string fp=vc::fingerprint_for(C,role,slot);
-    if(fp.empty())return;
-    fs::create_directories(C.usb_reject_dir);
-    std::ofstream(C.usb_reject_dir+"/"+fp)<<"REVOKED\n";
+// Keep failed or interrupted RAM mutations out of the next shutdown save.
+static const char* changing="/run/voider/state-changing";
+static int change_failed(){
+    operation("failed","STATE SAVE FAILED");
+    return 72;
 }
 static bool request_peer(const std::string&role,int slot,bool stop=false){
     fs::path directory="/run/voider/peer-reset";
@@ -394,22 +394,30 @@ static int remove_contact(const std::string&role,int slot){
     if(root())return 1;
     if((role!="client"&&role!="server")||slot<2||slot>254||!occupied(role,slot))return 2;
     // Prevent reconciliation from re-admitting this contact during teardown.
-    vu::write1(admission_path(role,slot),"REMOVAL");
+    if(!block_admission(role,slot))return change_failed();
     if(!request_peer(role,slot,true)){
         fs::remove(admission_path(role,slot));operation("failed","CONNECTION RESET FAILED");return 11;
     }
-    reject_fp(role,slot);
-    if(role=="client")remove_mailboxes(slot);
-    run("/usr/local/sbin/voider-peerctl remove "+role+" "+std::to_string(slot)+" >/dev/null 2>&1 || true");
-    fs::remove_all(C.mat+"/"+role+"/"+std::to_string(slot));
-    fs::remove(C.usb_fp_dir+"/"+(role=="client"?"client-":"import-server-")+std::to_string(slot)+".sha256");
-    fs::remove(C.usb_fp_dir+"/import-"+role+"-"+std::to_string(slot)+".sha256");
-    fs::remove("/etc/voider/private/sftp-"+role+"-"+std::to_string(slot)+".key");
-    fs::remove(admission_path(role,slot));
-    int rc=persist("REMOVAL");
-    operation(rc?"failed":"done",rc?"STATE SAVE FAILED":"CONNECTION REMOVED");
+    try{
+        if(!vr::publish(changing,"REMOVAL\n"))throw std::runtime_error("marker");
+        std::string id=std::to_string(slot),fp=vc::fingerprint_for(C,role,slot);
+        if(!fp.empty()){
+            if(!hex64(fp)||!vr::publish(C.usb_reject_dir+"/"+fp,"REVOKED\n"))return change_failed();
+            if(role=="server")fs::remove_all(C.usb_import_dir+"/"+fp);
+        }
+        if(run("/usr/local/sbin/voider-peerctl remove "+role+" "+id)||occupied(role,slot))return change_failed();
+        if(role=="client"&&run("/usr/local/sbin/voider-sftp-setup slot-remove client "+id))return change_failed();
+        fs::remove(C.usb_fp_dir+"/"+(role=="client"?"client-":"import-server-")+id+".sha256");
+        fs::remove(C.usb_fp_dir+"/import-"+role+"-"+id+".sha256");
+        fs::remove("/etc/voider/private/sftp-"+role+"-"+id+".key");
+        fs::remove_all(C.sync+"/"+role+"/"+id);
+        if(persist("REMOVAL"))return change_failed();
+        fs::remove(admission_path(role,slot));
+        fs::remove(changing);
+    }catch(const std::exception&){return change_failed();}
+    operation("done","CONNECTION REMOVED");
     log("remove "+role+" "+std::to_string(slot));
-    return rc;
+    return 0;
 }
 
 // A runtime-only request: peerd owns teardown and restarts just this slot.
@@ -469,56 +477,71 @@ static int backup(const std::string&dev,const std::string&token){
     operation(rc?"failed":"remove",rc?usb_error("/run/voider/last-backup","BACKUP FAILED"):"SAFE TO REMOVE",rc?"":"100");
     return rc;
 }
-static int factory_reset(){
+static void empty_directory(const fs::path& dir){
+    if(!fs::is_directory(fs::symlink_status(dir)))throw std::runtime_error("missing STATE directory");
+    for(const auto& item:fs::directory_iterator(dir))fs::remove_all(item.path());
+}
+
+static int factory_reset()try{
     if(root())return 1;
-    operation("working","ERASING CONNECTIONS","10");
-    run("rc-service voider stop 2>/dev/null || true");
-    run("rc-service tor stop 2>/dev/null || true");
-    run("rc-service sshd stop 2>/dev/null || true");
-    if(!set_admin_switch(false)){
-        operation("failed","SSH SETTING FAILED");
-        return 72;
+    operation("working","MAKING NEW IDENTITY","10");
+    std::string stage="/run/voider/reset.XXXXXX";
+    if(!mkdtemp(stage.data()))return change_failed();
+    struct Cleanup{std::string path;~Cleanup(){std::error_code e;fs::remove_all(path,e);}} cleanup{stage};
+    auto generate=[&](const std::string& command){
+        if(run("cd "+shq(stage)+" && (umask 077; "+command+")"))throw std::runtime_error("identity creation");
+    };
+    generate("openssl rand -hex 4 >id && openssl rand -hex 16 >machine && openssl rand -hex 32 >psk");
+    for(auto type:{"ed25519","rsa"}){
+        std::string name=type;
+        generate("ssh-keygen -q -N '' -t "+name+" -f "+name+" && ssh-keygen -y -f "+name+" >/dev/null");
     }
+    std::string host=read1(stage+"/id"),machine=read1(stage+"/machine"),secret=read1(stage+"/psk");
+    if(host.size()!=8||machine.size()!=32||!hex64(secret))return change_failed();
+    if(!vr::publish(changing,"FACTORY RESET\n"))return change_failed();
+    operation("working","ERASING CONNECTIONS","35");
+    for(auto service:{"voider","tor","sshd"})
+        if(run(std::string("rc-service ")+service+" stop"))return change_failed();
+    if(!set_admin_switch(false)||reload_admin_firewall())return change_failed();
     C.admin_ssh_lan=0;
-    fs::remove_all(C.pc);fs::remove_all(C.ps);fs::remove_all(C.mat);fs::remove_all(C.sync);
-    fs::remove_all(C.cert);fs::remove_all(C.usb_import_dir);fs::remove_all(C.sftp_base);fs::remove_all("/etc/voider/private");
+    if(run("/usr/local/sbin/voider-netns reset"))return change_failed();
+    // These are RAM bind roots. Keep each root, including the SFTP tree
+    // whose individual incoming mailboxes have their own bounded mounts.
+    for(const auto& dir:{C.pc,C.ps,C.mat,C.sync,C.cert,C.usb_import_dir,C.tor_hs_dir,
+                         C.tor_dot_dir,C.node_dir,std::string("/etc/voider/private")})empty_directory(dir);
     ensure();
-    operation("working","MAKING NEW IDENTITY","35");
-    std::string shortid=cap("openssl rand -hex 4"),machine=cap("openssl rand -hex 16");
-    if(shortid.size()!=8||machine.size()!=32){operation("failed","RESET FAILED");return 80;}
-    std::ofstream("/etc/hostname",std::ios::trunc)<<"voider-"<<shortid<<"\n";
-    std::ofstream("/etc/machine-id",std::ios::trunc)<<machine<<"\n";
-    std::string keys="/tmp/voider-reset-host";
-    if(run("rm -f "+shq(keys)+"*; ssh-keygen -q -t ed25519 -N '' -f "+shq(keys))||
-       run("cp "+shq(keys)+" /etc/ssh/ssh_host_ed25519_key && cp "+shq(keys+".pub")+" /etc/ssh/ssh_host_ed25519_key.pub")||
-       run("rm -f "+shq(keys)+"*; ssh-keygen -q -t rsa -b 3072 -N '' -f "+shq(keys))||
-       run("cp "+shq(keys)+" /etc/ssh/ssh_host_rsa_key && cp "+shq(keys+".pub")+" /etc/ssh/ssh_host_rsa_key.pub")){
-        operation("failed","RESET FAILED");return 80;
+    auto write=[](std::string path,const std::string& value){
+        std::ofstream out(path,std::ios::trunc);out<<value;out.close();
+        if(!out||vu::read_file(path)!=value)throw std::runtime_error("identity write");
+    };
+    write("/etc/hostname","voider-"+host+"\n");
+    write("/etc/machine-id",machine+"\n");
+    for(auto file:{"ed25519","rsa"})for(auto suffix:{"",".pub"}){
+        auto key=vu::read_file(stage+"/"+file+suffix);
+        if(key.empty())return change_failed();
+        write(std::string("/etc/ssh/ssh_host_")+file+"_key"+suffix,key);
     }
-    if(run("umask 077; openssl rand -hex 32 > /etc/voider/private/tundup_psk.hex")){
-        operation("failed","RESET FAILED");return 80;
-    }
+    write("/etc/voider/private/tundup_psk.hex",secret+"\n");
+    if(chmod("/etc/voider/private/tundup_psk.hex",0600))return change_failed();
     operation("working","STARTING PRIVATE LINK","55");
-    run("rm -rf "+shq(C.tor_hs_dir)+"/* "+shq(C.tor_dot_dir)+"/* 2>/dev/null || true");
-    run("rc-service tor start >/run/voider/reset-tor.log 2>&1");
+    if(run("/usr/local/sbin/voider-sftp-setup slots && rc-service tor start"))return change_failed();
     for(int i=0;i<45&&!fs::exists(C.tor_hs_dir+"/hostname");i++)sleep(1);
-    if(!fs::exists(C.tor_hs_dir+"/hostname")){operation("failed","TOR NOT READY");return 81;}
+    if(!fs::exists(C.tor_hs_dir+"/hostname")||
+       run("/usr/local/sbin/voider-sftp-setup publish-identity && sshd -t"))return change_failed();
     operation("working","SAVING CLEAN STATE","90");
-    if(run("/usr/local/sbin/voider-sftp-setup publish-identity >/run/voider/reset-sftp.log 2>&1")||
-       run("rc-service sshd start >/run/voider/reset-sshd.log 2>&1")||persist("FACTORY RESET")){
-        operation("failed","RESET SAVE FAILED");return 82;
-    }
-    if(run("rc-service voider start >/run/voider/reset-peerd.log 2>&1")){
+    if(persist("FACTORY RESET"))return change_failed();
+    fs::remove(changing);
+    if(run("rc-service sshd start && rc-service voider start")){
         operation("failed","RESET FAILED");return 82;
     }
     operation("done","RESET COMPLETE");
     return 0;
-}
+}catch(const std::exception&){return change_failed();}
 
 static int safe_shutdown(bool reboot=false){
     if(root())return 1;
     operation("working",reboot?"SAVING AND RESTARTING":"SAVING AND POWERING OFF","50");
-    if(!fs::exists("/run/voider/restore-pending")&&persist()){operation("failed","STATE SAVE FAILED");return 72;}
+    if(!fs::exists(changing)&&!fs::exists("/run/voider/restore-pending")&&persist()){operation("failed","STATE SAVE FAILED");return 72;}
     run("sync");
     // Fill the physical framebuffer with black and request panel power-down
     // immediately before shutdown. The UI has already shown POWERING OFF
@@ -595,7 +618,7 @@ int main(int ac,char**av){
     if(c=="show-onion")return std::cout<<read1(C.node_onion)<<"\n",0;
     vr::Lock control("/run/voider/control.lock");
     if(!control.held()){std::cerr<<"MAIN_BUSY another action is running\n";return 75;}
-    if(fs::exists("/run/voider/restore-pending")&&c!="poweroff"){
+    if((fs::exists(changing)||fs::exists("/run/voider/restore-pending"))&&c!="poweroff"){
         operation("failed","STATE SAVE FAILED");return 74;
     }
     if(c=="usb-select"&&ac>=3)return run("/usr/local/sbin/voider-usb select "+shq(av[2]));

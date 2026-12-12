@@ -137,7 +137,7 @@ static State snapshot(){
     s.net=wan["NET"]=="ok";s.phone_carrier=phone["CARRIER"]=="up";s.phone=phone["REACHABLE"]=="yes";
     s.ipv6=wan["IPV6_READY"]=="1";s.peers=atoi(peer["total_connected"].c_str());
     Cfg live=cfg();
-    if(fs::exists("/run/voider/restore-pending")){
+    if(fs::exists("/run/voider/restore-pending")||(fs::exists("/run/voider/state-changing")&&op["STATE"]!="working")){
         s.integrity_state="failure";
         s.integrity_phase="STATE";
         s.os_ok=false;

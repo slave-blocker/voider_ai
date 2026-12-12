@@ -14,10 +14,8 @@ voider-integrity
 voider-ui
 voider-appliance-boot
 voider-main
-voider-dhcp
 voider-wan
 voider-phone
 voider-selftest
-voider-tor-netns-socks
 voider-install
 tundup-v7-secure
