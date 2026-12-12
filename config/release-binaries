@@ -7,8 +7,6 @@ voider-sync
 voider-cap2
 voider-usb
 voider-peerctl
-voider-publicip
-voider-ipv6-ready
 voider-sftp-setup
 voider-integrity
 voider-ui

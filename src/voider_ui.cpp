@@ -49,25 +49,9 @@ static constexpr RGB YELLOW{246,194,40},RED{211,54,61},ORANGE{239,116,42};
 static constexpr RGB CREAM{247,244,232},WHITE{255,255,255},BLACK{10,16,19},GREY{90,103,109};
 static constexpr RGB OFF{0,0,0};
 
-static std::map<std::string,std::string> fields(const std::string&p){
-    std::map<std::string,std::string> out;
-    std::ifstream f(p);
-    std::string line;
-    while(std::getline(f,line)){
-        line=trim(line);
-        if(line.empty())continue;
-        auto eq=line.find('=');
-        auto sp=line.find_first_of(" \t");
-        size_t at=eq!=std::string::npos&&(sp==std::string::npos||eq<sp)?eq:sp;
-        if(at!=std::string::npos)out[trim(line.substr(0,at))]=trim(line.substr(at+1));
-    }
-    return out;
-}
+using vu::fields;
 static void write_text(const std::string&p,const std::string&body){
-    fs::create_directories(fs::path(p).parent_path());
-    const std::string next=p+".new."+std::to_string(getpid());
-    {std::ofstream f(next,std::ios::binary|std::ios::trunc);f<<body;f.flush();if(!f)throw std::runtime_error("UI status write failed: "+p);}
-    fs::rename(next,p);
+    if(!vr::publish(p,body))throw std::runtime_error("UI status write failed: "+p);
 }
 static void write_fields(const std::string&p,const std::map<std::string,std::string>&m){
     std::ostringstream body;for(const auto&x:m)body<<x.first<<"="<<x.second<<"\n";
@@ -109,15 +93,11 @@ struct State{
 static State snapshot(){
     State s;
     auto peer=fields(C.status),wan=fields(C.wan_status),phone=fields(C.phone_status);
-    if(!vr::fresh(C.wan_status,std::max(10000,(C.wan_monitor_sec+10)*1000)))wan.clear();
-    if(!vr::fresh(C.phone_status,std::max(10000,(C.phone_probe_sec+5)*1000)))phone.clear();
-    // A frozen daemon must not leave CONNECTED on the physical display.
+    if(!vr::fresh_stamp(wan["updated_monotonic_ms"],std::max(10000,(C.wan_monitor_sec+10)*1000)))wan.clear();
+    if(!vr::fresh_stamp(phone["updated_monotonic_ms"],std::max(10000,(C.phone_probe_sec+5)*1000)))phone.clear();
     auto stamp=peer.find("updated_monotonic_ms");
     if(stamp!=peer.end()){
-        char* end=nullptr;long long updated=std::strtoll(stamp->second.c_str(),&end,10);
-        auto now=std::chrono::duration_cast<std::chrono::milliseconds>(
-            std::chrono::steady_clock::now().time_since_epoch()).count();
-        if(!end||*end||updated<=0||updated>now||now-updated>5000)peer.clear();
+        if(!vr::fresh_stamp(stamp->second,5000))peer.clear();
     }else{
         std::error_code error;auto changed=fs::last_write_time(C.status,error);
         if(error||fs::file_time_type::clock::now()-changed>std::chrono::seconds(5))peer.clear();
@@ -202,13 +182,6 @@ public:
         if(x<0||y<0||x+w>W||y+h>H)clipped=true;
         int x0=std::max(0,x),y0=std::max(0,y),x1=std::min(W,x+w),y1=std::min(H,y+h);
         for(int yy=y0;yy<y1;yy++)for(int xx=x0;xx<x1;xx++)p[(size_t)yy*W+xx]=c;
-    }
-    bool ppm(const std::string&path)const{
-        std::ofstream f(path,std::ios::binary|std::ios::trunc);
-        if(!f)return false;
-        f<<"P6\n320 240\n255\n";
-        for(const auto&c:p)f.write((const char*)&c,3);
-        return f.good();
     }
 };
 
@@ -513,15 +486,6 @@ static std::string failure_reason(const State&s){
 static std::string support_code(const State&s){
     return std::string("V2-")+(s.os_ok?"O":"X")+(s.wan?"N":"X")+(s.phone?"P":"X")+"-"+(s.peers?"C":"W");
 }
-static State diagnostic_fixture(State s,int issue){
-    if(issue==0)s.boot=false;
-    if(issue==1)s.os_ok=false;
-    if(issue==2)s.phone=false;
-    if(issue==3)s.wan_carrier=false;
-    if(issue==4)s.wan=false;
-    if(issue==5)s.peers=0;
-    return s;
-}
 static void message(Canvas&c,const std::string&key,RGB color=CREAM){
     c.rect(0,44,320,150,color);
     RGB ink=(color.r==NAVY.r||color.r==RED.r||color.r==GREEN.r||color.r==BLUE.r)?WHITE:NAVY;
@@ -808,7 +772,7 @@ static int execute(Action a,const State&s,const std::string&page){
     case Action::AdminNewConfirm:save_page("admin_new_insert");return 0;
     case Action::AdminRevokeConfirm:save_page("admin_revoke");return 0;
     case Action::PathsOpen:
-        write1(C.ui_paths_stage,vta::canonical(cfg().transports_available));
+        write1(C.ui_paths_stage,s.paths_committed);
         write1(C.ui_paths_cursor,"0");save_page("paths");return 0;
     case Action::PathsUp:case Action::PathsDown:{
         int count=(int)vta::TOKENS.size();int index=s.path_index+(a==Action::PathsDown?1:-1);
@@ -960,139 +924,6 @@ static FactoryIntent factory_intent(const std::string&state,int number,const std
     return FactoryIntent::None;
 }
 
-static std::vector<std::string> page_ids(){return {"home","language","contacts","contact_kind","contact_select","contact","manage","pair_insert","pair_erase","add_insert","add_confirm","usb_remove","pair_wait","check","integrity_verify","integrity_boot","integrity_system","integrity_combined","integrity_state","integrity_user_ok","integrity_user_fail","full_boot","full_system","full_combined","full_state","state_updated","network","network_confirm","paths","paths_apply","system","system_more","admin","admin_enable","admin_disable","admin_new_confirm","admin_new_insert","admin_new_erase","admin_revoke","power_confirm","powering_off","reboot_confirm","rebooting","connection_reset_confirm","backup_insert","backup_erase","spare_ready","reset_warn","reset_confirm","remove_confirm","support","operation","result"};}
-static State demo_state(){
-    State s;s.boot=s.os_ok=s.wan_carrier=s.wan=s.net=s.phone_carrier=s.phone=s.ipv6=s.admin_key=s.admin_ssh=true;s.peers=1;
-    s.contacts={{"client",2,"CLIENT 1",std::string(64,'a'),"10.1.2.1"},{"server",254,"SERVER 253",std::string(64,'b'),"10.254.1.1"}};
-    s.usb_model="SanDisk Ultra USB 3.0";s.spare_model=s.usb_model;s.usb_capacity="131072 MiB";s.integrity_state="match";s.paths_available=s.paths_committed=vta::all();
-    s.boot_sha="06a73e1ed278123287f3e1c09fe0ae26bc7abdcbb1deac1234567890aa123456";
-    s.system_sha=s.combined_sha=s.external_sha=s.boot_sha;
-    s.boot_code=s.system_code=s.combined_code=s.external_code="YZ23-4567-89AB-CDEF-GHJK";
-    s.last_link_seconds=8;
-    s.spare_code=s.external_code;s.peer_modes["client_2"]="tor";s.peer_modes["server_254"]="down";s.peer_modes["server_254_state"]="connecting";s.cursor=0;return s;
-}
-static int selftest(){
-    int fails=0,cases=0;State demo=demo_state(),empty=demo,max=demo,failed=demo,working=demo;
-    empty.contacts.clear();empty.admin_key=empty.admin_ssh=false;max.contacts.clear();
-    for(const auto&role:{"client","server"})for(int n=2;n<=254;n++){max.contacts.push_back({role,n,vc::connection_name(role,n),std::string(64,'f'),vc::dial_ip(role,n)});max.peer_modes[std::string(role)+"_"+std::to_string(n)]="hp6";}
-    max.spare_model=max.usb_model=std::string(128,'W');max.cursor=505;failed.integrity_state="failure";failed.operation_state="failed";failed.operation_message="STATE SAVE FAILED";failed.wan=failed.phone=failed.admin_ssh=false;
-    working.integrity_state="calculating";working.os_progress=99;working.operation_state="working";working.operation_message="SAVING CONNECTION";working.operation_detail="100";
-    auto check=[&](Canvas&c,const std::string&id){cases++;if(c.clipped||!c.errors.empty()){fails++;std::cerr<<"UI_TEST "<<lang_code(language)<<" "<<id<<" clipped="<<c.clipped;for(auto&e:c.errors)std::cerr<<" ["<<e<<"]";std::cerr<<"\n";}};
-    for(language=0;language<3;language++){
-        for(const auto&page:page_ids())for(const State*state:{&empty,&demo,&max,&failed,&working}){
-            auto p=spec(page,*state);for(auto&b:p.buttons){cases++;if(b.label.empty()&&(b.short_action!=Action::None||b.long_action!=Action::None))fails++;}
-            Canvas c;render(c,page,*state);check(c,page);
-        }
-        State partial=max;
-        partial.peer_modes["client_2"]="down";
-        partial.last_link_seconds=3599;
-        Canvas progress;render(progress,"home",partial);check(progress,"home-progress");
-        failed.integrity_phase="STATE";
-        Canvas storage;render(storage,"integrity_verify",failed);check(storage,"storage-failure");
-        for(auto state:{"READY","INSTALLING","FAILED","COMPLETE","RESTARTING","REBOOTING","LANGUAGE","POWERING_OFF"}){Canvas c;render_factory(c,{{"STATE",state},{"PROGRESS","100"}});check(c,std::string("factory-")+state);}
-        for(const auto&entry:ui_factory_states){const auto&state=entry.first;const auto&key=entry.second;
-            Canvas c;render_factory(c,{{"STATE",state},{"PHASE",key},{"DETAIL",key},{"PROGRESS","100"}});check(c,"factory-"+key);
-        }
-        for(int i=0;i<7;i++)for(bool on:{false,true}){
-            State v=demo;v.path_index=i;v.paths_available=on?vta::all():(i==6?"lan4":"tor");Canvas c;render(c,"paths",v);check(c,"path-"+std::to_string(i));
-        }
-        for(const auto&m:{"lan4","lan6","direct4","direct6","holepunch4","holepunch6","tor"}){
-            State v=demo;v.peer_modes["client_2"]=m;Canvas c;render(c,"contact",v);check(c,std::string("method-")+m);
-            cases++;if(!contact_connected(v,v.contacts[0]))fails++;
-            if(std::string(m)=="lan4"&&contact_method(v,v.contacts[0])!="LAN4")fails++;
-            if(std::string(m)=="lan6"&&contact_method(v,v.contacts[0])!="LAN6")fails++;
-            if(std::string(m)=="direct4"&&contact_method(v,v.contacts[0])!="DIRECT4")fails++;
-            if(std::string(m)=="direct6"&&contact_method(v,v.contacts[0])!="DIRECT6")fails++;
-        }
-        // Every operation message is checked at maximum progress, independently of live backends.
-        for(auto&entry:ui_operation_keys){State op=demo;op.operation_state="working";op.operation_message=entry;op.operation_detail="100";Canvas c;render(c,"operation",op);check(c,"operation-"+entry);}
-        for(int issue=0;issue<6;issue++){Canvas c;render(c,"support",diagnostic_fixture(demo,issue));check(c,"diagnostic-"+std::to_string(issue));}
-        Canvas first,last;max.cursor=0;render(first,"home",max);max.cursor=505;render(last,"home",max);cases++;
-        if(first.p.size()!=last.p.size()||std::memcmp(first.p.data(),last.p.data(),first.p.size()*sizeof(RGB)))fails++;
-    }
-    language=0;
-    cases+=5;
-    if(!spare_erase_confirmed(3,"long","selected","selected")||spare_erase_confirmed(3,"short","selected","selected")||
-       spare_erase_confirmed(3,"long","before","after")||spare_erase_confirmed(3,"long","","")||
-       spare_erase_confirmed(2,"long","selected","selected"))fails++;
-    cases+=6;
-    auto find=spec("contacts",empty).buttons[3];
-    if(find.label!="FIND"||find.short_action!=Action::None||find.long_action!=Action::None)fails++;
-    if(spec("contacts",demo).buttons[3].short_action!=Action::ContactKinds)fails++;
-    if(spec("system",demo).buttons[1].short_action!=Action::BackupStart||spec("system",demo).buttons[3].short_action!=Action::SystemMore)fails++;
-    auto admin=spec("system_more",demo).buttons;
-    if(admin[1].short_action!=Action::Admin||admin[2].short_action!=Action::None||admin[3].short_action!=Action::ResetWarn)fails++;
-    State single=demo;
-    single.paths_available="lan4";
-    if(spec("paths",single).buttons[3].short_action!=Action::None)fails++;
-    single.path_index=1;
-    if(spec("paths",single).buttons[3].short_action!=Action::PathsToggle)fails++;
-    demo.spare_present=true;
-    if(visible_page(demo,"backup_erase")!="backup_erase"||spec("spare_ready",demo).buttons[3].short_action!=Action::None)fails++;
-    auto confirm=spec("backup_erase",demo).buttons[2];
-    if(confirm.short_action!=Action::None||confirm.long_action!=Action::BackupRun)fails++;
-    demo.spare_present=false;
-    if(visible_page(demo,"backup_erase")!="backup_insert"||spec("spare_ready",demo).buttons[3].short_action!=Action::System)fails++;
-    if(spec("backup_insert",demo).buttons[1].short_action!=Action::BackupScan)fails++;
-    cases+=5;
-    if(spec("contacts",demo).buttons[1].short_action!=Action::PairStart||spec("contacts",demo).buttons[2].short_action!=Action::AddStart)fails++;
-    if(spec("integrity_verify",demo).buttons[3].short_action!=Action::IntegrityState)fails++;
-    if(spec("language",demo).buttons[2].short_action!=Action::LanguageTry||spec("language",demo).buttons[3].long_action!=Action::LanguageSave)fails++;
-    if(factory_intent("READY",2,"short")!=FactoryIntent::None||factory_intent("READY",2,"long")!=FactoryIntent::Install)fails++;
-    Canvas black;render_factory(black,{{"STATE","REBOOTING"}});if(!std::all_of(black.p.begin(),black.p.end(),[](RGB p){return !p.r&&!p.g&&!p.b;}))fails++;
-    std::cout<<"UI_TEST cases="<<cases<<" pages="<<page_ids().size()<<" languages=3 min-font-px=20 fails="<<fails<<"\n";return fails?1:0;
-}
-static int render_dir(const std::string&dir){
-    int fails=0,files=0;State s=demo_state();
-    for(language=0;language<3;language++){
-        std::string root=dir+"/"+lang_code(language);fs::create_directories(root);
-        auto save=[&](Canvas&c,const std::string&raw){std::string name=raw;for(char&ch:name)if(!std::isalnum((unsigned char)ch)&&ch!='-'&&ch!='_')ch='-';files++;if(c.clipped||!c.errors.empty()||!c.ppm(root+"/"+name+".ppm"))fails++;
-            std::ofstream f(root+"/"+name+".txt");for(auto&t:c.ink)f<<t.x<<","<<t.y<<","<<t.w<<","<<t.h<<" "<<t.value<<"\n";};
-        for(auto&page:page_ids()){
-            Canvas c;render(c,page,s);save(c,page);
-            State maximum=s;maximum.contacts.clear();maximum.usb_model=std::string(128,'W');maximum.operation_detail="100";maximum.operation_message="SAVING CONNECTION";
-            for(const auto&role:{"client","server"})for(int n=2;n<=254;n++){maximum.contacts.push_back({role,n,vc::connection_name(role,n),std::string(64,'f'),vc::dial_ip(role,n)});maximum.peer_modes[std::string(role)+"_"+std::to_string(n)]="holepunch6";}
-            maximum.cursor=505;if(page=="result"){maximum.operation_state="failed";maximum.operation_message="STATE SAVE FAILED";}Canvas m;render(m,page,maximum);save(m,page+"-max");
-        }
-        State numbered=s;numbered.contact_role="client";numbered.contact_number=40;
-        numbered.contacts.push_back({"client",41,vc::connection_name("client",41),std::string(64,'f'),vc::dial_ip("client",41)});
-        numbered.cursor=(int)numbered.contacts.size()-1;numbered.peer_modes["client_41"]="direct4";
-        for(auto page:{"contact_select","contact"}){Canvas c;render(c,page,numbered);save(c,std::string(page)+"-040");}
-        for(auto state:{"READY","INSTALLING","FAILED","COMPLETE","RESTARTING","REBOOTING","LANGUAGE","POWERING_OFF"}){Canvas c;render_factory(c,{{"STATE",state},{"PROGRESS","91"},{"EXTERNAL_STATE_SHA256",s.external_sha},{"EXTERNAL_STATE_CODE",s.external_code}});save(c,std::string("factory-")+state);}
-        for(const auto&entry:ui_operation_states){State v=s;v.operation_state=entry.first;v.operation_message=entry.second;v.operation_detail="100";Canvas c;render(c,entry.first=="working"?"operation":"result",v);save(c,"operation-"+entry.first+"-"+entry.second);}
-        for(int issue=0;issue<6;issue++){Canvas c;render(c,"support",diagnostic_fixture(s,issue));save(c,"support-"+std::to_string(issue));}
-        for(const auto&entry:ui_factory_states){const auto&state=entry.first;const auto&key=entry.second;Canvas c;render_factory(c,{{"STATE",state},{"PHASE",key},{"DETAIL",key},{"PROGRESS","100"}});save(c,std::string("factory-")+state+"-"+key);}
-        for(int i=0;i<7;i++)for(bool on:{false,true}){State v=s;v.path_index=i;v.paths_available=on?vta::all():(i==6?"lan4":"tor");Canvas c;render(c,"paths",v);save(c,"path-"+std::to_string(i)+(on?"-on":"-off"));}
-        for(const auto&m:{"lan4","lan6","direct4","direct6","holepunch4","holepunch6","tor"}){State v=s;v.peer_modes["client_2"]=m;Canvas c;render(c,"contact",v);save(c,std::string("contact-")+m);}
-        for(int variant=0;variant<7;variant++){
-            State v=s;std::string page="contact",name;
-            if(variant==0){page="contacts";v.contacts.clear();name="empty";}
-            if(variant==1){v.cursor=1;name="connecting";}
-            if(variant==2){v.wan=false;v.cursor=1;name="offline";}
-            if(variant==3){page="integrity_verify";v.integrity_state="calculating";v.os_progress=47;name="progress";}
-            if(variant==4){page="integrity_verify";v.integrity_state="failure";name="failure";}
-            if(variant==5){page="result";v.operation_state="failed";v.operation_message="STATE SAVE FAILED";name="save-failure";}
-            if(variant==6){page="admin";v.admin_key=v.admin_ssh=false;name="no-key";}
-            Canvas c;render(c,page,v);save(c,page+"-"+name);
-        }
-    }
-    std::cout<<"UI_RENDER dir="<<dir<<" files="<<files<<" fails="<<fails<<"\n";return fails?1:0;
-}
-// Hardware verification mode: renders only, never dispatches product actions.
-static int panel_test(){
-    auto dev=display_device();if(dev.empty())return 1;
-    ConsoleGuard console;console.acquire();Framebuffer fb;if(!fb.open_panel(dev))return 1;
-    fb.unblank();State s=demo_state();int frames=0,fails=0;
-    for(language=0;language<3;language++){
-        for(auto&page:page_ids()){Canvas c;render(c,page,s);fb.show(c);frames++;if(!fb.matches(c)||c.clipped||!c.errors.empty())fails++;std::this_thread::sleep_for(std::chrono::milliseconds(100));}
-        for(auto state:{"READY","INSTALLING","FAILED","COMPLETE","RESTARTING","REBOOTING","LANGUAGE","POWERING_OFF"}){Canvas c;render_factory(c,{{"STATE",state},{"PROGRESS","91"},{"EXTERNAL_STATE_SHA256",s.external_sha},{"EXTERNAL_STATE_CODE",s.external_code}});fb.show(c);frames++;if(!fb.matches(c)||c.clipped||!c.errors.empty())fails++;}
-    }
-    for(language=0;language<3;language++)for(auto page:{"home","contact"}){
-        Canvas c;render(c,page,s);fb.show(c);std::cout<<"PANEL_SAMPLE "<<lang_code(language)<<" "<<page<<std::endl;
-        std::this_thread::sleep_for(std::chrono::seconds(12));
-    }
-    std::cout<<"PANEL_TEST device="<<dev<<" size="<<fb.width()<<"x"<<fb.height()<<" bpp="<<fb.bpp()<<" frames="<<frames<<" fails="<<fails<<std::endl;return fails?1:0;
-}
 static void render_ssh(const std::string&page,const State&s){
     PageSpec p=spec(page,s);std::cout<<tr(p.title)<<"\n"<<tr(failure_reason(s))<<"\n";
     if(page=="home"&&!s.contacts.empty()){
@@ -1241,19 +1072,27 @@ static int factory_display(bool loop){
         if(fs::exists("/run/voider/display-blank")){c.clear(OFF);fb.show(c);fb.blank();}else{render_factory(c,f);fb.unblank();fb.show(c);}if(loop)wake.wait(feedback_interval());}while(loop);return 0;
 }
 
+#ifdef VOIDER_DEVELOPMENT
+#include "../dev/ui.inc"
+#endif
+
 int main(int ac,char**av){
     if(ac==2&&std::string(av[1])=="--healthcheck")return vr::fresh("/run/voider/display.status",15000)?0:1;
-    C=cfg();load_language();std::string mode="ssh",page,render_path;bool loop=false,probe=false,console_probe=false,test=false,factory=false,blank=false;
+    C=cfg();load_language();std::string mode="ssh",page;bool loop=false,probe=false,console_probe=false,factory=false,blank=false;
     for(int i=1;i<ac;i++){
         std::string a=av[i];if(a=="--display")mode="display";else if(a=="--ssh")mode="ssh";else if(a=="--loop")loop=true;
         else if(a=="--factory-display")factory=true;else if(a=="--factory-button"&&i+2<ac){int n=atoi(av[++i]);return factory_button_event(n,av[++i]);}
-        else if(a=="--panel-test")return panel_test();else if(a=="--display-probe")probe=true;else if(a=="--console-probe")console_probe=true;else if(a=="--blank")blank=true;else if(a=="--selftest")test=true;else if(a=="--page"&&i+1<ac)page=av[++i];
-        else if(a=="--render-dir"&&i+1<ac)render_path=av[++i];else if(a=="--button"&&i+2<ac){int n=atoi(av[++i]);return button_event(n,av[++i]);}
+        else if(a=="--display-probe")probe=true;else if(a=="--console-probe")console_probe=true;else if(a=="--blank")blank=true;else if(a=="--page"&&i+1<ac)page=av[++i];
+        else if(a=="--button"&&i+2<ac){int n=atoi(av[++i]);return button_event(n,av[++i]);}
+#ifdef VOIDER_DEVELOPMENT
+        else if(a=="--panel-test")return panel_test();
+        else if(a=="--selftest")return selftest();
+        else if(a=="--render-dir"&&i+1<ac)return render_dir(av[i+1]);
+#endif
         else if(a=="--buttons"){State s=snapshot();std::string p=read1(C.ui_page_file);if(p.empty())p="home";auto x=spec(p,s);for(int n=0;n<4;n++)std::cout<<"B"<<n+1<<" "<<(x.buttons[n].label.empty()?"unused":x.buttons[n].label)<<"\n";return 0;}
+        else return 2;
     }
-    if(test)return selftest();
     if(blank)return blank_display();
-    if(!render_path.empty())return render_dir(render_path);
     std::string dev=display_device();if(probe){if(dev.empty()){std::cout<<"DISPLAY_NONE\n";return 1;}Framebuffer fb;if(!fb.open_panel(dev)){std::cout<<"DISPLAY_UNUSABLE "<<dev<<"\n";return 1;}std::cout<<"DISPLAY_FOUND "<<dev<<" "<<fb.width()<<"x"<<fb.height()<<" "<<fb.bpp()<<"bpp\n";return 0;}
     if(console_probe){
         if(dev.empty()){std::cout<<"CONSOLE_NO_DISPLAY\n";return 1;}

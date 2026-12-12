@@ -1,4 +1,4 @@
-"""Exercise disk and partition seals using ordinary files. Build voider-integrity first."""
+"""Exercise disk and partition seals using ordinary files. Build build/dev/voider-integrity first."""
 
 import hashlib
 import os
@@ -75,7 +75,7 @@ def check(binary, work):
 
 
 if __name__ == '__main__':
-    executable = Path(sys.argv[1] if len(sys.argv) > 1 else 'build/voider-integrity').resolve()
+    executable = Path(sys.argv[1] if len(sys.argv) > 1 else 'build/dev/voider-integrity').resolve()
     with tempfile.TemporaryDirectory() as directory:
         check(executable, Path(directory))
     print('PASS MBR seal, partition checks and legacy fingerprints')

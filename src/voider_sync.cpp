@@ -10,6 +10,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "voider_peer.hpp"
 #include "voider_config.hpp"
 #include "voider_util.hpp"
 #include "voider_runtime.hpp"
@@ -21,37 +22,15 @@ using vu::shq;
 
 namespace fs=std::filesystem;
 
-static std::string peer_conf(const Cfg& c,const std::string& role,int id){
-    return (role=="client"?c.pc:c.ps)+"/"+std::to_string(id)+".conf";
-}
-
-static int certificate_slot(const Cfg& c,const std::string& role,int id){
-    if(role=="client")return id;
-    int slot=toi(val(peer_conf(c,role,id),"REMOTE_CERT_INDEX"),0);
-    if(vmb::slot_ok(slot))return slot;
-    std::string address=val(peer_conf(c,role,id),"LOCAL_ADDR");
-    unsigned a,b,d,e;
-    if(sscanf(address.c_str(),"%u.%u.%u.%u",&a,&b,&d,&e)==4&&
-       a==172&&b==31&&d==0&&e>=2&&e<=254)return static_cast<int>(e);
-    return id;
-}
-
-static std::string setting(const Cfg& c,const std::string& role,int id,
-                           const std::string& key){
-    return val(peer_conf(c,role,id),key);
-}
-
 static bool regular_private_key(const fs::path& path){
     struct stat status{};
     return lstat(path.c_str(),&status)==0&&S_ISREG(status.st_mode)&&status.st_nlink==1;
 }
 
-static int transfer(const Cfg& c,const std::string& role,int id,const std::string& batch){
-    int slot=certificate_slot(c,role,id);
-    std::string onion=setting(c,role,id,"SFTP_ONION");
-    std::string key=setting(c,role,id,"SFTP_KEY");
-    std::string hosts=setting(c,role,id,"KNOWN_HOSTS");
-    std::string user=setting(c,role,id,"SFTP_USER");
+static int transfer(const Cfg& c,const PeerConfig& peer,const std::string& role,int id,
+                    int slot,const std::string& batch){
+    auto onion=peer.get("SFTP_ONION"),key=peer.get("SFTP_KEY");
+    auto hosts=peer.get("KNOWN_HOSTS"),user=peer.get("SFTP_USER");
     std::string expected=vmb::user("client",slot);
     if(onion.empty()||!vmb::slot_ok(slot)||user!=expected||!regular_private_key(key)||hosts.empty()){
         std::cerr<<"SYNC_ERROR incomplete pairing-bound SFTP identity for "<<role<<'/'<<id<<'\n';
@@ -61,7 +40,10 @@ static int transfer(const Cfg& c,const std::string& role,int id,const std::strin
     fs::create_directories(directory);
     vmb::prune_sync(c,role,id);
     fs::path batch_file=directory/(".batch-"+std::to_string(getpid()));
-    std::ofstream(batch_file,std::ios::trunc)<<batch;
+    std::ofstream script(batch_file,std::ios::trunc);
+    script<<batch;
+    script.close();
+    if(!script){fs::remove(batch_file);return 5;}
     // A Tor onion SFTP round trip can exceed 20 seconds even after the
     // transfer succeeds. Keep the operation bounded without discarding it.
     std::string command="timeout 35 sftp -q -b "+shq(batch_file.string())+
@@ -103,7 +85,8 @@ static int cap2(const Cfg& c,const std::string& action,const std::string& role,i
     bool put=action=="cap2-put";
     if(!vmb::xid(xid)||(put&&(kind!="offer"&&kind!="ready"))||
        (!put&&kind!="answer"))return 2;
-    int slot=certificate_slot(c,role,id);
+    PeerConfig peer(c,role,id);
+    int slot=peer.certificate_slot(role,id);
     if(!vmb::slot_ok(slot))return 2;
     fs::path directory=fs::path(c.sync)/role/std::to_string(id);
     fs::create_directories(directory);
@@ -114,18 +97,18 @@ static int cap2(const Cfg& c,const std::string& action,const std::string& role,i
         fs::path local=local_path(c,role,id,xid,kind,".local");
         std::ofstream out(local,std::ios::trunc);out<<payload<<'\n';out.close();
         chmod(local.c_str(),0600);
-        if(!validated_record(c,local,kind,xid,slot)){fs::remove(local);return 2;}
+        if(!out||!validated_record(c,local,kind,xid,slot)){fs::remove(local);return 2;}
         std::string nonce=vtp::random_hex(8);
         if(nonce.empty())return 2;
         std::string temporary="/in/."+xid+'.'+kind+'.'+nonce+".tmp";
-        int rc=transfer(c,role,id,"put "+local.string()+' '+temporary+"\nrename "+temporary+' '+remote+"\n");
+        int rc=transfer(c,peer,role,id,slot,"put "+local.string()+' '+temporary+"\nrename "+temporary+' '+remote+"\n");
         fs::remove(local);
         return rc;
     }
     fs::path final=local_path(c,role,id,xid,kind,".remote");
     fs::path temporary=local_path(c,role,id,xid,kind,".partial");
     fs::remove(final);fs::remove(temporary);
-    int rc=transfer(c,role,id,"get "+remote+' '+temporary.string()+"\n");
+    int rc=transfer(c,peer,role,id,slot,"get "+remote+' '+temporary.string()+"\n");
     // A complete, authenticated-shape record can arrive just before the
     // bounded SSH process times out while closing. CAP2 still verifies HMAC
     // and offer/answer correlation before it can advance.
@@ -141,35 +124,16 @@ static int cap2(const Cfg& c,const std::string& action,const std::string& role,i
     return 0;
 }
 
-static int selftest(){
-    Cfg c;c.mailbox_record_bytes=512;
-    fs::path root=fs::path("/tmp")/("voider-sync-selftest-"+std::to_string(getpid()));
-    fs::remove_all(root);fs::create_directories(root);
-    std::string xid="00112233445566778899aabbccddeeff";
-    vtp::Record answer;answer.fields={{"AVAILABLE",vta::all()},{"CERT_SLOT","7"},
-        {"OFFER_HASH",std::string(64,'a')},{"PLAN","hp4,tor"},
-        {"TYPE","ANSWER"},{"V","2"},{"XID",xid}};
-    fs::path path=root/"answer";
-    std::ofstream(path)<<vtp::serialize(answer)<<'\n';
-    int failures=0;
-    if(!validated_record(c,path,"answer",xid,7))failures++;
-    fs::path link=root/"link";fs::create_symlink(path,link);
-    if(validated_record(c,link,"answer",xid,7))failures++;
-    if(validated_record(c,path,"answer",std::string(32,'f'),7))failures++;
-    std::ofstream(path,std::ios::trunc)<<std::string(513,'x');
-    if(validated_record(c,path,"answer",xid,7))failures++;
-    if(vmb::user("client",7)!="vmc007"||vmb::user("server",7)!="vms007"||
-       vmb::root(c,"client",7)==vmb::root(c,"server",7)||
-       vmb::root(c,"client",7)==vmb::root(c,"client",8)||
-       !vmb::xid(xid)||vmb::xid("../bad"))failures++;
-    fs::remove_all(root);
-    std::cout<<"SYNC_TEST cases=7 fails="<<failures<<"\n";
-    return failures?1:0;
-}
+#ifdef VOIDER_DEVELOPMENT
+#include "../dev/sync.inc"
+#endif
 
 int main(int argc,char** argv){
+    umask(0077);
     if(!vr::guard_parent())return 1;
+#ifdef VOIDER_DEVELOPMENT
     if(argc==2&&std::string(argv[1])=="selftest")return selftest();
+#endif
     if(argc<6)return 2;
     Cfg c=cfg();
     std::string action=argv[1],role=argv[2],kind=argv[4],xid=argv[5];

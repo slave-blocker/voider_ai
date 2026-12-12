@@ -2,6 +2,7 @@
 //   authenticated LAN -> direct WireGuard -> WireGuard hole punch -> Tor.
 
 #include <arpa/inet.h>
+#include "voider_peer.hpp"
 #include "voider_ping.hpp"
 #include <fcntl.h>
 #include <net/if.h>
@@ -67,6 +68,7 @@ struct Job {
 };
 
 struct Peer {
+    PeerConfig config;
     std::string role;
     int id=0;
     int cert_slot=0;
@@ -138,16 +140,6 @@ static void log(const Peer& peer,const std::string& message){
     vu::append_log("/run/voider/peerd.log",peer.role+'/'+std::to_string(peer.id)+' '+message);
 }
 
-static std::string peer_conf(const Peer& peer){
-    return (peer.role=="client"?C.pc:C.ps)+"/"+std::to_string(peer.id)+".conf";
-}
-
-static std::string conf(const Peer& peer,const std::string& key,
-                        const std::string& fallback=""){
-    auto value=val(peer_conf(peer),key);
-    return value.empty()?fallback:value;
-}
-
 static bool address(const std::string& value,int family){
     unsigned char bytes[sizeof(in6_addr)]{};
     return inet_pton(family,value.c_str(),bytes)==1;
@@ -159,33 +151,17 @@ static bool port(const std::string& value){
     return end&&!*end&&number>=1024&&number<=65535;
 }
 
-static int imported_index(const Peer& peer){
-    if(peer.role=="client")return peer.id;
-    int saved=toi(conf(peer,"REMOTE_CERT_INDEX"),0);
-    if(saved>=2&&saved<=254)return saved;
-    std::string address=conf(peer,"LOCAL_ADDR",conf(peer,"ADDRESS"));
-    unsigned a,b,c,d;
-    if(sscanf(address.c_str(),"%u.%u.%u.%u",&a,&b,&c,&d)==4&&
-       a==172&&b==31&&c==0&&d>=2&&d<=254)return static_cast<int>(d);
-    return peer.id;
-}
-
-static std::string secret_path(const Peer& peer){
-    auto path=conf(peer,"PRESHARED_KEY");
-    return path.empty()?C.mat+"/"+peer.role+"/"+std::to_string(peer.id)+"/preshared.key":path;
-}
-
 static std::string key_for(const Peer& peer){
     for(const auto& key:{peer.role=="client"?"PUBLIC_KEY":"SERVER_PUBLIC_KEY",
                          "WG_PEER_PUBLIC_KEY","PEER_PUBLIC_KEY"}){
-        auto value=conf(peer,key);
+        auto value=peer.config.get(key);
         if(!value.empty())return value;
     }
     return "";
 }
 
 static std::string fingerprint(const Peer& peer){
-    auto value=conf(peer,"USB_FP");
+    auto value=peer.config.get("USB_FP");
     if(!value.empty())return value;
     value=read1(C.usb_fp_dir+"/import-"+peer.role+"-"+std::to_string(peer.id)+".sha256");
     if(!value.empty())return value;
@@ -195,12 +171,6 @@ static std::string fingerprint(const Peer& peer){
 static std::string tundup_key(const Peer& peer){
     std::string path=C.mat+"/"+peer.role+"/"+std::to_string(peer.id)+"/tundup_psk.hex";
     return fs::is_regular_file(path)&&!read1(path).empty()?path:"";
-}
-
-static unsigned wireguard_port(const Peer& peer){
-    if(peer.role=="client")return 51820;
-    int port=toi(conf(peer,"PORT"),51820+peer.id);
-    return port>=1024&&port<=65535?static_cast<unsigned>(port):51820u+peer.id;
 }
 
 static pid_t spawn(const std::vector<std::string>& args,const std::string& output,bool group){
@@ -352,10 +322,10 @@ static bool call_route(Peer& peer,bool enable){
 static bool configure_wireguard(Peer& peer){
     if(peer.peer_key.empty()||peer.secret.empty())return false;
     bool client=peer.role=="client";std::string id=std::to_string(peer.id),command=wg_command(peer,"set");
-    std::string key=client?"/etc/voider/private/wg0.key":conf(peer,"PRIVATE_KEY",C.mat+"/server/"+id+"/private.key");
+    std::string key=client?"/etc/voider/private/wg0.key":peer.config.get("PRIVATE_KEY",C.mat+"/server/"+id+"/private.key");
     run(command+" peer "+peer.peer_key+" remove 2>/dev/null || true");
-    if(run(command+" private-key "+shq(key)+" listen-port "+std::to_string(wireguard_port(peer))))return false;
-    int result=run(command+" peer "+peer.peer_key+" preshared-key "+shq(secret_path(peer))+
+    if(run(command+" private-key "+shq(key)+" listen-port "+std::to_string(peer.config.wg_port(peer.role,peer.id))))return false;
+    int result=run(command+" peer "+peer.peer_key+" preshared-key "+shq(peer.config.secret_path(C,peer.role,peer.id))+
         " allowed-ips "+(client?"172.31.0."+id+"/32,172.29."+id+".1/32":"172.31.0.1/32,172.29.1.1/32")+
         " persistent-keepalive 5");
     call_route(peer,false);return result==0;
@@ -411,7 +381,7 @@ static bool start_tor(Peer& peer){
     std::vector<std::string> args;
     if(peer.role=="client"){
         args={"/usr/local/sbin/tundup-v7-secure","server",psk,
-              conf(peer,"TORPORT",std::to_string(C.tundup_torport_base+peer.cert_slot)),
+              peer.config.get("TORPORT",std::to_string(C.tundup_torport_base+peer.cert_slot)),
               fp,name};
     }else{
         std::string onion=peer.remote.get("TUN_ONION");
@@ -595,9 +565,9 @@ static void reset(Peer& peer,const std::string& reason){
     peer.health_failures=0;
     peer.remote={};peer.candidate=Method::None;peer.selected=Method::None;
     peer.next_method=0;peer.remote_attempted=false;peer.nonce.clear();peer.error.clear();
-    peer.secret=read1(secret_path(peer));peer.peer_key=key_for(peer);
+    peer.secret=read1(peer.config.secret_path(C,peer.role,peer.id));peer.peer_key=key_for(peer);
     {std::lock_guard<std::mutex> guard(peer.shared.mutex);
-     peer.shared.secret=peer.secret;peer.shared.port=wireguard_port(peer);
+     peer.shared.secret=peer.secret;peer.shared.port=peer.config.wg_port(peer.role,peer.id);
      peer.shared.nonce.clear();peer.shared.endpoint.clear();}
     if(!configure_wireguard(peer)){
         peer.phase=Phase::Backoff;peer.error="missing WireGuard pair material";
@@ -611,7 +581,8 @@ static void reset(Peer& peer,const std::string& reason){
 }
 
 static void initialize(Peer& peer){
-    peer.cert_slot=imported_index(peer);
+    peer.config=PeerConfig(C,peer.role,peer.id);
+    peer.cert_slot=peer.config.certificate_slot(peer.role,peer.id);
     {std::lock_guard<std::mutex> guard(setup_mutex);
      if(run("/usr/local/sbin/voider-netns "+peer.role+"-up "+std::to_string(peer.id)+" >/dev/null"))
          throw std::runtime_error("network setup failed");}
@@ -895,12 +866,16 @@ static void worker(Peer& peer,LanDiscovery& lan){
              request.swap(peer.shared.request);stop_request=peer.shared.stop_request;peer.shared.stop_request=false;}
             if(!request.empty()){
                 if(stop_request){stopped_request=request;break;}
+                // This reset already uses the current paths. Consume any pending
+                // path change before starting discovery again.
+                mask=paths.load();
                 peer.proven_method=Method::None;reset(peer,"operator request");acknowledge(request,true);
             }
             auto now=Clock::now();
             if(now>=check){
-                int cert=imported_index(peer);
-                if(cert!=peer.cert_slot||key_for(peer)!=peer.peer_key||read1(secret_path(peer))!=peer.secret){
+                peer.config=PeerConfig(C,peer.role,peer.id);
+                int cert=peer.config.certificate_slot(peer.role,peer.id);
+                if(cert!=peer.cert_slot||key_for(peer)!=peer.peer_key||read1(peer.config.secret_path(C,peer.role,peer.id))!=peer.secret){
                     if(cert!=peer.cert_slot)vr::stop_child(peer.translator_pid);
                     disable_wireguard(peer);peer.cert_slot=cert;peer.proven_method=Method::None;
                     peer.lan_endpoint.clear();reset(peer,"pair material changed");
@@ -928,7 +903,7 @@ static void worker(Peer& peer,LanDiscovery& lan){
     cancel_job(peer);cleanup_hole(peer);stop_tor(peer);disable_wireguard(peer);
     vr::stop_child(peer.translator_pid);
     if(peer.role=="server")fs::remove("/run/voider/nfqd-server-"+std::to_string(peer.id)+".status");
-    if(!stopped_request.empty()||!fs::exists(peer_conf(peer))){
+    if(!stopped_request.empty()||!fs::exists(peer_path(C,peer.role,peer.id))){
         std::lock_guard<std::mutex> guard(setup_mutex);
         bool ok=run("/usr/local/sbin/voider-netns "+peer.role+"-down "+std::to_string(peer.id)+" >/dev/null")==0;
         if(!ok)log(peer,"network teardown failed");
@@ -968,7 +943,7 @@ static void requested_resets(Peers& peers){
         bool valid=bool(input)&&(role=="client"||role=="server")&&id>=2&&id<=254;
         if(input>>action)valid=valid&&action=="stop"&&!(input>>extra);
         auto found=valid?peers.find(peer_id(role,id)):peers.end();
-        bool ok=found!=peers.end()&&!found->second->stop&&fs::exists(peer_conf(*found->second));
+        bool ok=found!=peers.end()&&!found->second->stop&&fs::exists(peer_path(C,found->second->role,found->second->id));
         if(ok){
             auto& shared=found->second->shared;std::lock_guard<std::mutex> guard(shared.mutex);
             if(!shared.request.empty())continue;
@@ -1011,61 +986,6 @@ static void write_status(const Peers& peers){
        <<'\n'<<rows.str();out.close();fs::rename(temporary,C.status);
 }
 
-static int selftest(){
-    std::string secret="pair-wireguard-preshared-key";
-    std::string node="00112233445566778899aabbccddeeff";
-    std::string other="ffeeddccbbaa99887766554433221100";
-    std::string nonce="0123456789abcdeffedcba9876543210";
-    std::string sender,seen_nonce,responder;
-    unsigned port=0;
-    std::string query=vtp::lan_query(secret,node,nonce);
-    if(!vtp::verify_lan_query(query,secret,sender,seen_nonce)||sender!=node||seen_nonce!=nonce)return 1;
-    if(vtp::verify_lan_query(query,"wrong",sender,seen_nonce))return 2;
-    std::string answer=vtp::lan_answer(secret,node,nonce,other,51820);
-    if(!vtp::verify_lan_answer(answer,secret,node,nonce,responder,port)||responder!=other||port!=51820)return 3;
-    if(vtp::verify_lan_answer(answer,secret,other,nonce,responder,port))return 4;
-    if(vtp::verify_lan_answer(vtp::lan_answer(secret,node,nonce,node,51820),secret,node,nonce,responder,port))return 5;
-    answer.back()=answer.back()=='0'?'1':'0';
-    if(vtp::verify_lan_answer(answer,secret,node,nonce,responder,port))return 6;
-    if(query.find(secret)!=std::string::npos||answer.find(secret)!=std::string::npos||
-       query.find("USB_FP")!=std::string::npos||answer.find("USB_FP")!=std::string::npos)return 7;
-    std::string order="lan";
-    for(Method method:REMOTE_ORDER)order+=','+method_name(method);
-    if(order!="lan,direct4,direct6,holepunch4,holepunch6,tor")return 8;
-    if(!local_ntp_ready("Reference ID    : 53899587 (ntp3.duocast.net)\n"
-                        "System time     : 28.000000000 seconds fast of NTP time\n"
-                        "Leap status     : Normal\n"))return 9;
-    if(local_ntp_ready("Reference ID    : 00000000 ()\n"
-                       "Leap status     : Normal\n"))return 10;
-    if(local_ntp_ready("Reference ID    : 53899587 (ntp3.duocast.net)\n"
-                       "Leap status     : Not synchronised\n"))return 11;
-    if(local_ntp_ready("Leap status     : Normal\n"))return 12;
-    int failures=0;
-    if(health_lost(failures,true)||failures!=0)return 13;
-    if(health_lost(failures,false)||failures!=1)return 14;
-    if(health_lost(failures,false)||failures!=2)return 15;
-    if(!health_lost(failures,false)||failures!=3)return 16;
-    if(health_lost(failures,true)||failures!=0)return 17;
-    paths=path_mask(vta::all());
-    if(!available(Method::Lan4)||!available(Method::Direct6)||!available(Method::Tor))return 18;
-    paths=path_mask("hp4,tor");
-    if(available(Method::Lan4)||!available(Method::Hole4)||!available(Method::Tor))return 19;
-    Peer sticky;sticky.phase=Phase::Up;sticky.selected=Method::Hole4;
-    if(!available(sticky.selected))return 20;
-    paths=path_mask("tor");
-    if(available(sticky.selected)||!available(Method::Tor))return 21;
-    if(vta::canonical("tor,hp4")!="hp4,tor"||vta::valid("")||vta::valid("tor,tor")||
-       !vta::canonical("typo").empty())return 22;
-    if(endpoint_family("23.254.230.83:51822")!=AF_INET||
-       endpoint_family("[2a0d:7c40:3000:124::171]:51822")!=AF_INET6||
-       endpoint_family("[fe80::ba27:ebff:feb1:3517%2]:51820")!=AF_INET6||
-       endpoint_family("[fe80::1%]:51820")!=AF_UNSPEC||
-       endpoint_family("(none)")!=AF_UNSPEC||
-       method_family(Method::Direct6)==endpoint_family("23.254.230.83:51822"))return 23;
-    std::cout<<"LAN_DISCOVERY_SELFTEST_OK order=lan,direct,holepunch,tor available=7\n";
-    return 0;
-}
-
 static void maintain_runtime(const Peers& peers){
     std::lock_guard<std::mutex> guard(log_mutex);
     std::error_code error;
@@ -1074,10 +994,17 @@ static void maintain_runtime(const Peers& peers){
     for(const auto& item:peers)vmb::prune_sync(C,item.second->role,item.second->id);
 }
 
+#ifdef VOIDER_DEVELOPMENT
+#include "../dev/peerd.inc"
+#endif
+
 int main(int argc,char** argv){
     C=cfg();paths=path_mask(vta::canonical(C.transports_available));
+#ifdef VOIDER_DEVELOPMENT
     if(argc==2&&std::string(argv[1])=="--selftest")return selftest();
+#endif
     if(argc==2&&std::string(argv[1])=="--healthcheck")return vr::fresh(C.status,10000)?0:1;
+    if(argc!=1)return 2;
     vr::Lock owner("/run/voider/peerd.lock");if(!owner.held())return 1;
     signal(SIGTERM,[](int){running=false;});signal(SIGINT,[](int){running=false;});
     LanDiscovery lan;Peers peers;

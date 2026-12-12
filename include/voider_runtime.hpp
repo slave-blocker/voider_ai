@@ -28,12 +28,16 @@ inline bool publish(const std::string& path,const std::string& body){
     return true;
 }
 inline std::string stamp(){return "updated_monotonic_ms="+std::to_string(monotonic_ms())+"\n";}
+inline bool fresh_stamp(const std::string& value,long long age_ms){
+    char* end=nullptr;
+    auto when=std::strtoll(value.c_str(),&end,10),now=monotonic_ms();
+    return end==value.data()+value.size()&&when>0&&when<=now&&now-when<=age_ms;
+}
 inline bool fresh(const std::string& path,long long age_ms){
-    std::ifstream input(path);std::string line;
-    while(std::getline(input,line))if(line.rfind("updated_monotonic_ms=",0)==0){
-        char* end=nullptr;long long when=std::strtoll(line.c_str()+21,&end,10),now=monotonic_ms();
-        return end&&!*end&&when>0&&when<=now&&now-when<=age_ms;
-    }
+    std::ifstream input(path);
+    std::string line;
+    while(std::getline(input,line))
+        if(line.rfind("updated_monotonic_ms=",0)==0)return fresh_stamp(line.substr(21),age_ms);
     return false;
 }
 class Lock {

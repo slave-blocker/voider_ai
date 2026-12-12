@@ -112,7 +112,9 @@ static std::string part(const std::string&dev){
 static std::string sys_value(const std::string&dev,const std::string&field){
     return trim(read_file("/sys/class/block/"+base_name(dev)+"/"+field));
 }
+#ifdef VOIDER_DEVELOPMENT
 static bool env_yes(const char*name){const char*v=getenv(name);return v&&std::string(v)=="1";}
+#endif
 static bool valid_hex(const std::string&s,size_t n){
     return s.size()==n&&std::all_of(s.begin(),s.end(),[](unsigned char c){return std::isxdigit(c);});
 }
@@ -173,7 +175,12 @@ static Media inspect_media(const std::string&device,bool allow_loop=false,bool s
     require(!sys.empty(),"USB NOT READY");
     require(!fs::exists(sys+"/partition"),"USB NOT SAFE");
     bool loop=name.rfind("loop",0)==0;
+#ifdef VOIDER_DEVELOPMENT
     require(!loop||(allow_loop&&env_yes("VOIDER_USB_TEST_ALLOW_LOOP")),"USB NOT SAFE");
+#else
+    (void)allow_loop;
+    require(!loop,"USB NOT SAFE");
+#endif
     require(name.rfind("mmcblk",0)!=0&&name.rfind("nvme",0)!=0,"SYSTEM DISK");
     require(loop||(sys.find("/usb")!=std::string::npos&&sys_value(media.dev,"removable")=="1"),"USB NOT SAFE");
     std::string sequence=sys_value(media.dev,"diskseq"),devnum=sys_value(media.dev,"dev");
@@ -687,36 +694,18 @@ static int backup_usb(const std::string&dev,const std::string&token){
     safe_to_remove();
     return 0;
 }
-static int test_format(const std::string&dev){
-    require(base_name(dev).rfind("loop",0)==0&&env_yes("VOIDER_USB_TEST_ALLOW_LOOP"),"TEST_REQUIRES_LOOP",60);
-    Media media=ready_media(dev,true,"",true);format_usb(media,true);
-    std::cout<<"LOOP_FORMAT_OK "<<part(media.dev)<<"\n";return 0;
-}
-static int selftest(){
-    int cases=0;auto want=[&](bool ok,const std::string&label){cases++;require(ok,"USB_TEST FAIL "+label,1);};
-    want(safe_member("./meta/manifest.txt"),"bundle allowlist");
-    want(!safe_member("../../etc/shadow")&&!safe_member("meta/../shadow"),"bundle traversal");
-    want(valid_wg_key(std::string(43,'A')+"=")&&valid_onion(std::string(56,'a')+".onion"),"key shapes");
-    std::string public_key="ssh-ed25519 "+std::string(44,'A');
-    want(valid_host_pin(public_key)&&valid_host_pin(std::string(56,'a')+".onion "+public_key)&&
-         !valid_host_pin("untrusted.example "+public_key),"current and legacy host pins");
-    want(C.usb_mount.rfind("/run/voider/",0)==0,"RAM mountpoint");
-    want(unescape_mount("/run/a\\040b")=="/run/a b","mountinfo escaping");
-    int probes=0;Media m=wait_media([&]{if(++probes<3)throw Failure(20,"USB NOT READY");return Media{"ready","1","test"};});
-    want(probes==3&&m.dev=="ready","delayed enumeration retries");
-    probes=0;try{wait_media([&]()->Media{probes++;throw Failure(23,"USB IS MOUNTED");});}catch(const Failure&e){want(probes==1&&std::string(e.what())=="USB IS MOUNTED","exact rejection retained");}
-    WorkDir work("/tmp");
-    std::string conf=work.path+"/peer.conf";write_file(conf,"ROLE=client\nUSB_FP=old\nUSB_FP=older\n");set_conf_value(conf,"USB_FP","new");
-    want(read_file(conf)=="ROLE=client\nUSB_FP=new\n","fingerprint replacement");
-    try{capture("exit 9");want(false,"command failure hidden");}catch(const Failure&e){want(std::string(e.what())=="USB TOOL FAILED","command failure propagates");}
-    std::cout<<"USB_TEST cases="<<cases<<" fails=0\n";return 0;
-}
+#ifdef VOIDER_DEVELOPMENT
+#include "../dev/usb.inc"
+#endif
+
 int main(int argc,char**argv){
     C=cfg();umask(0077);
     struct rlimit no_core{0,0};setrlimit(RLIMIT_CORE,&no_core);
     try{
         std::string cmd=argc>1?argv[1]:"";
+#ifdef VOIDER_DEVELOPMENT
         if(cmd=="selftest")return selftest();
+#endif
         require(geteuid()==0,"USB ROOT REQUIRED",1);UsbLock lock;
         require(!fs::exists("/run/voider/restore-pending"),"STATE SAVE FAILED");
         // A killed predecessor may leave private staging in RAM. The exclusive
@@ -729,9 +718,11 @@ int main(int argc,char**argv){
         if(cmd=="fingerprint"&&argc==3)return fingerprint(argv[2]);
         if(cmd=="admin-new"&&argc==4)return admin_key_new(argv[2],argv[3]);
         if(cmd=="backup"&&argc==4)return backup_usb(argv[2],argv[3]);
+#ifdef VOIDER_DEVELOPMENT
         if(cmd=="test-format"&&argc==3)return test_format(argv[2]);
+#endif
         if(cmd=="bundle"&&argc==5){WorkDir work;make_bundle(argv[2],argv[3],argv[4],work.path+"/source");return 0;}
-        std::cerr<<"usage: voider-usb select erase|read|spare | export ROLE ID DEVICE TOKEN | import ROLE ID DEVICE [FINGERPRINT] | fingerprint DEVICE | admin-new DEVICE TOKEN | bundle ROLE ID OUT.tar | backup DEVICE TOKEN | selftest\n";
+        std::cerr<<"usage: voider-usb select erase|read|spare | export ROLE ID DEVICE TOKEN | import ROLE ID DEVICE [FINGERPRINT] | fingerprint DEVICE | admin-new DEVICE TOKEN | bundle ROLE ID OUT.tar | backup DEVICE TOKEN\n";
         return 2;
     }catch(const Failure&e){
         if(!active_media.dev.empty())try{identity_present(active_media);}catch(const Failure&changed){std::cerr<<changed.what()<<"\n";return changed.code;}

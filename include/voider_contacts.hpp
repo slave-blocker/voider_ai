@@ -58,9 +58,17 @@ static inline std::vector<Contact> contacts(const Cfg&C){
     std::vector<Contact> out;
     for(const auto&role:{std::string("client"),std::string("server")}){
         std::string dir=role=="client"?C.pc:C.ps;
+        std::error_code ec;
+        std::array<bool,255> present{};
+        for(const auto& entry:std::filesystem::directory_iterator(dir,ec)){
+            auto file=entry.path().filename();
+            int id=toi(file.stem(),0);
+            if(id>=2&&id<=254&&file==std::to_string(id)+".conf"&&entry.is_regular_file(ec))
+                present[id]=true;
+        }
+        // Directory iteration order must never change a button's selection.
         for(int slot=2;slot<=254;slot++){
-            std::string conf=dir+"/"+std::to_string(slot)+".conf";
-            if(!std::filesystem::exists(conf))continue;
+            if(!present[slot])continue;
             Contact x;
             x.role=role;
             x.slot=slot;

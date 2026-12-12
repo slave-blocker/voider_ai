@@ -6,6 +6,8 @@
 
 #pragma once
 #include <algorithm>
+#include <arpa/inet.h>
+#include <map>
 #include <array>
 #include <cerrno>
 #include <cstdio>
@@ -22,6 +24,27 @@
 #include "voider_config.hpp"
 namespace vu {
     namespace fs = std::filesystem;
+    inline bool ipv4(const std::string& text){
+        in_addr ip{};
+        if(text.find('\0')!=std::string::npos||inet_pton(AF_INET,text.c_str(),&ip)!=1)return false;
+        auto host=ntohl(ip.s_addr);
+        return (host>>24)!=0&&(host&255)!=0;
+    }
+    // Status producers use both KEY=value and KEY value. Last update wins.
+    inline std::map<std::string,std::string> fields(const std::string&p){
+        std::map<std::string,std::string> out;
+        std::ifstream f(p);
+        std::string line;
+        while(std::getline(f,line)){
+            line=trim(line);
+            if(line.empty())continue;
+            auto eq=line.find('=');
+            auto sp=line.find_first_of(" \t");
+            size_t at=eq!=std::string::npos&&(sp==std::string::npos||eq<sp)?eq:sp;
+            if(at!=std::string::npos)out[trim(line.substr(0,at))]=trim(line.substr(at+1));
+        }
+        return out;
+    }
     inline std::string shq(const std::string& s){
         std::string r="'";
         for(char c:s)r+=(c=='\'')?"'\\''":std::string(1,c);

@@ -179,6 +179,12 @@ make -j2
 doas ./scripts/stage-release-payload.sh
 ```
 
+For development, `make -j2 development` builds separate tools under
+`build/dev/`. Run `build/dev/voider-selftest all` for source checks or
+`make -j2 render-ui` for screenshots. Only the programs listed in
+`config/release-binaries` enter the installer. Installed diagnostics use
+`voider-selftest all`, `voider-wan publicip` and `voider-wan ipv6-ready`.
+
 `config/build-dependencies.json` fixes the build and image package versions,
 archive checksums and release timestamp. If the primary download fails, the
 builder tries other Alpine mirrors for the same archive. Keep `image-work/packages/` for future

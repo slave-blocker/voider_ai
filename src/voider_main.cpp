@@ -39,16 +39,6 @@ static std::string fingerprint_result(const std::string&p){
     }
     return fp;
 }
-static std::string field(const std::string&p,const std::string&key){
-    std::ifstream f(p);
-    std::string line;
-    while(std::getline(f,line)){
-        auto at=line.find('=');
-        if(at==std::string::npos)at=line.find_first_of(" \t");
-        if(at!=std::string::npos&&trim(line.substr(0,at))==key)return trim(line.substr(at+1));
-    }
-    return "";
-}
 static void log(const std::string&s){
     fs::create_directories("/run/voider");
     std::ofstream("/run/voider/main-action.log",std::ios::app)<<s<<"\n";
@@ -152,8 +142,8 @@ static int pair_export(){
         }
         fs::remove("/run/voider/pairing.pending");
     }
-    std::string dev=field("/run/voider/usb.selection","DEVICE");
-    std::string token=field("/run/voider/usb.selection","TOKEN");
+    auto media=vu::fields("/run/voider/usb.selection");
+    std::string dev=media["DEVICE"],token=media["TOKEN"];
     if(dev.empty()||token.empty()){operation("failed","USB NOT SAFE");return 23;}
     int slot=free_slot("client");
     if(!slot){operation("failed","CONNECTIONS FULL");return 70;}
@@ -245,8 +235,8 @@ static int admin_ssh_set(bool enabled){
 }
 static int admin_key_new(){
     if(root())return 1;
-    std::string dev=field("/run/voider/usb.selection","DEVICE");
-    std::string token=field("/run/voider/usb.selection","TOKEN");
+    auto media=vu::fields("/run/voider/usb.selection");
+    std::string dev=media["DEVICE"],token=media["TOKEN"];
     if(dev.empty()||token.empty()){operation("failed","USB NOT SAFE");return 23;}
     operation("working","MAKING LOGIN KEY","25");
     int rc=run("/usr/local/sbin/voider-usb admin-new "+shq(dev)+" "+shq(token)+
@@ -438,8 +428,9 @@ static int network_recover(){
     int a=run("/usr/local/sbin/voider-wan recover");
     operation("working","CHECKING PHONE CABLE","70");
     int b=run("/usr/local/sbin/voider-phone recover");
-    bool wan=field(C.wan_status,"CARRIER")=="up"&&field(C.wan_status,"ROUTE")=="ok";
-    bool phone=field(C.phone_status,"REACHABLE")=="yes";
+    auto network=vu::fields(C.wan_status);
+    bool wan=network["CARRIER"]=="up"&&network["ROUTE"]=="ok";
+    bool phone=vu::fields(C.phone_status)["REACHABLE"]=="yes";
     std::string msg=!phone?"PHONE CABLE":(!wan?"NO INTERNET":"NETWORK READY");
     operation((a||b||!wan||!phone)?"failed":"done",msg);
     log("network-recover");
@@ -551,68 +542,40 @@ static int safe_shutdown(bool reboot=false){
 }
 
 static int status(){
+    auto network=vu::fields(C.wan_status);
     auto contacts=vc::contacts(C);
     std::cout<<"PHONE_IF "<<C.phone_if<<"\nWAN_IF "<<C.wan_if<<"\nCONNECTIONS "<<contacts.size()<<"\n";
     std::cout<<"MANAGEMENT_SSH "<<(valid_admin_key(C.admin_auth_keys)?(C.admin_ssh_lan?"ON":"OFF"):"NO_KEY")<<"\n";
-    std::cout<<"DHCP "<<C.dhcp_enabled<<"\nWAN_STATE "<<field(C.wan_status,"STATE")<<"\n";
+    std::cout<<"DHCP "<<C.dhcp_enabled<<"\nWAN_STATE "<<network["STATE"]<<"\n";
     std::cout<<"PATHS_AVAILABLE "<<vta::canonical(C.transports_available)<<"\n";
-    std::cout<<"WAN_CARRIER "<<field(C.wan_status,"CARRIER")<<"\nWAN_ROUTE "<<field(C.wan_status,"ROUTE")<<"\n";
-    std::cout<<"IPV6_READY "<<field(C.wan_status,"IPV6_READY")<<"\nPHONE_REACHABLE "<<field(C.phone_status,"REACHABLE")<<"\n";
+    std::cout<<"WAN_CARRIER "<<network["CARRIER"]<<"\nWAN_ROUTE "<<network["ROUTE"]<<"\n";
+    std::cout<<"IPV6_READY "<<network["IPV6_READY"]<<"\nPHONE_REACHABLE "<<vu::fields(C.phone_status)["REACHABLE"]<<"\n";
     for(const auto&x:contacts)
         std::cout<<"CONTACT "<<x.role<<" "<<x.slot<<" "<<x.name<<" DIAL "<<x.dial_ip<<"\n";
     std::cout<<cap("/usr/local/sbin/voider-integrity stateprint 2>/dev/null")<<"\n";
     return 0;
 }
 static int support(){
-    bool os=field("/run/voider/integrity.status","STATE")=="match";
-    bool wan=field(C.wan_status,"CARRIER")=="up"&&field(C.wan_status,"ROUTE")=="ok";
-    bool phone=field(C.phone_status,"REACHABLE")=="yes";
-    int peers=atoi(field(C.status,"total_connected").c_str());
+    bool os=vu::fields("/run/voider/integrity.status")["STATE"]=="match";
+    auto network=vu::fields(C.wan_status);
+    bool wan=network["CARRIER"]=="up"&&network["ROUTE"]=="ok";
+    bool phone=vu::fields(C.phone_status)["REACHABLE"]=="yes";
+    int peers=atoi(vu::fields(C.status)["total_connected"].c_str());
     std::cout<<"SUPPORT_CODE V2-"<<(os?'O':'X')<<(wan?'N':'X')<<(phone?'P':'X')<<"-"<<(peers?"C":"W")<<"\n";
     std::cout<<"OS "<<(os?"OK":"CHECK")<<" NETWORK "<<(wan?"OK":"CHECK")<<" PHONE "<<(phone?"OK":"CHECK")<<"\n";
     return 0;
 }
 
-static int selftest(){
-    std::string path="/tmp/voider-main-selftest-"+std::to_string((long)getpid());
-    std::string expected(64,'a');
-    std::ofstream(path)<<"mount diagnostic line\n"<<expected<<"\n";
-    bool ok=fingerprint_result(path)==expected;
-    std::string config=path+".conf";
-    std::ofstream(config)<<"TRANSPORTS_AVAILABLE="<<vta::all()<<"\n";
-    bool persisted=vu::replace_config_value(config,"TRANSPORTS_AVAILABLE","hp4,tor")&&
-                   cfg(config.c_str()).transports_available=="hp4,tor";
-    std::ofstream(config,std::ios::trunc)<<"TRANSPORTS_AVAILABLE=typo\n";
-    Cfg invalid=cfg(config.c_str());
-    fs::path peers=path+".peers";
-    C.pc=(peers/"clients.d").string();C.ps=(peers/"servers.d").string();
-    C.usb_fp_dir=(peers/"fingerprints").string();
-    fs::create_directories(C.pc);fs::create_directories(C.ps);
-    std::ofstream(C.pc+"/2.conf")<<"ROLE=client\nID=2\n";
-    std::ofstream(C.pc+"/3.conf")<<"ROLE=client\nID=3\n";
-    std::ofstream(C.ps+"/2.conf")<<"ROLE=server\nID=2\nREMOTE_CERT_INDEX=9\n";
-    auto contacts=vc::contacts(C);
-    bool multiple=free_slot("client")==4&&free_slot("server")==3&&contacts.size()==3&&
-                  contacts[0].name=="CLIENT 1"&&contacts[1].name=="CLIENT 2"&&
-                  contacts[2].name=="SERVER 1";
-    std::ofstream(C.ps+"/10.conf")<<"ROLE=server\nID=10\n";
-    std::ofstream(C.pc+"/254.conf")<<"ROLE=client\nID=254\n";
-    std::ofstream(C.pc+"/10.conf")<<"ROLE=client\nID=10\n";
-    auto ordered=vc::contacts(C);
-    bool stable=ordered.size()==6&&ordered[0].slot==2&&ordered[1].slot==3&&ordered[2].slot==10&&ordered[3].slot==254&&ordered[4].role=="server"&&ordered[4].slot==2&&ordered[5].slot==10;
-    fs::remove(path);
-    fs::remove(config);
-    fs::remove_all(peers);
-    int failures=(!ok)+(!persisted)+(!vta::valid("hp4,tor"))+vta::valid("")+
-        invalid.config_valid+(!invalid.transports_available.empty())+(!multiple)+(!stable);
-    std::cout<<"MAIN_TEST cases=8 fails="<<failures<<"\n";
-    return failures?1:0;
-}
+#ifdef VOIDER_DEVELOPMENT
+#include "../dev/main.inc"
+#endif
 
 int main(int ac,char**av){
     C=cfg();
     std::string c=ac>1?av[1]:"status";
+#ifdef VOIDER_DEVELOPMENT
     if(c=="selftest")return selftest();
+#endif
     if(c=="status")return status();
     if(c=="support")return support();
     if(c=="show-onion")return std::cout<<read1(C.node_onion)<<"\n",0;
@@ -640,6 +603,6 @@ int main(int ac,char**av){
     std::cerr<<"usage: voider-main language-save en|de|bg|status|support|usb-select erase|read|pair-export|"
                "admin-key-new|admin-key-revoke|admin-ssh-enable|admin-ssh-disable|"
                "import-device DEVICE|remove ROLE SLOT|"
-               "network-recover|paths-apply LIST|backup DEVICE TOKEN|factory-reset|poweroff|reboot|reset-connection ROLE ID|selftest\n";
+               "network-recover|paths-apply LIST|backup DEVICE TOKEN|factory-reset|poweroff|reboot|reset-connection ROLE ID\n";
     return 2;
 }

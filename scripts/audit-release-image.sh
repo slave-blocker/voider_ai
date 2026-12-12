@@ -62,11 +62,18 @@ for line in (payload/'MANIFEST.sha256').read_text().splitlines():
 actual={str(p.relative_to(payload)) for p in payload.rglob('*') if p.is_file() and p.name!='MANIFEST.sha256'}
 assert actual==manifest.keys()
 for path,sha in manifest.items(): assert digest(payload/path)==sha,path
-for name in (src/'config/release-binaries').read_text().split():
+binaries=set((src/'config/release-binaries').read_text().split())
+assert {p.name for p in (payload/'build').iterdir()}==binaries
+for name in binaries:
     p=payload/'build'/name
     assert digest(p)==digest(src/'build'/name),name
-    with p.open('rb') as f: header=f.read(20)
+    body=p.read_bytes()
+    for marker in (b'--render-dir', b'--selftest', b'fixture-manifest', b'VOIDER_USB_TEST_ALLOW_LOOP',
+                   b'CAP2_SELFTEST_OK', b'SFTP_LIFECYCLE_TEST', b'MAIN_TEST cases=', b'SYNC_TEST cases=', b'WAN_SELFTEST_OK'):
+        assert marker not in body,(name,marker)
+    header=body[:20]
     assert header[:4]==b'\x7fELF' and header[4:6]==b'\x02\x01' and struct.unpack_from('<H',header,18)[0]==183,name
+print('PASS exact release binary set, no development commands:',len(binaries))
 for path in actual:
     if not path.startswith('build/') and path not in ('offline.ready','build-dependencies.sha256'):
         assert digest(payload/path)==digest(src/path),path

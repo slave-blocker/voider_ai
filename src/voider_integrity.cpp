@@ -35,7 +35,12 @@ using vu::shq;
 namespace fs=std::filesystem;
 static Cfg C;
 static constexpr const char* EXTERNAL_DOMAIN="VOIDER-EXTERNAL-STATE-FINGERPRINT-V1\n";
-static std::string status_path(){const char*p=getenv("VOIDER_INTEGRITY_STATUS");return p&&*p?p:"/run/voider/integrity.status";}
+static std::string status_path(){
+#ifdef VOIDER_DEVELOPMENT
+    if(const char* p=getenv("VOIDER_INTEGRITY_STATUS");p&&*p)return p;
+#endif
+    return "/run/voider/integrity.status";
+}
 
 static void atomic_write(const std::string&p,const std::string&s,mode_t mode=0600){
     fs::create_directories(fs::path(p).parent_path());std::string t=p+".new."+std::to_string(getpid());
@@ -284,17 +289,10 @@ static int freeze(){
     std::map<std::string,std::string>m;canonical_manifest(body,m);std::string fp=external_fingerprint(body,sha_file(C.state_tar));auto x=recognition(m,fp);for(const auto&e:x)std::cout<<e.first<<" "<<e.second<<"\n";if(hex64(fp))atomic_write("/run/voider/state-updated.status","STATE=updated\nREASON=INSTALLATION\nEXTERNAL_STATE_SHA256="+fp+"\nEXTERNAL_STATE_CODE="+short_code(fp)+"\n");return hex64(fp)?0:44;
 }
 static int stateprint(){std::string body=read_file(C.integrity_manifest),fp=external_fingerprint(body,sha_file(C.state_tar));std::map<std::string,std::string>m;if(!canonical_manifest(body,m)||!hex64(fp)){std::cerr<<"INTEGRITY_ERROR fingerprint unavailable\n";return 50;}auto x=recognition(m,fp);std::cout<<"INTERNAL SYSTEM\nBOOT "<<x["BOOT_CODE"]<<"\nSYSTEM "<<x["SYSTEM_CODE"]<<"\nCOMBINED "<<x["COMBINED_CODE"]<<"\nEXTERNAL STATE\nSTATE "<<x["EXTERNAL_STATE_CODE"]<<"\nCOMPARE WITH YOUR COPY\n";for(const auto&e:x)if(e.first.find("SHA256")!=std::string::npos)std::cout<<e.first<<" "<<e.second<<"\n";return 0;}
-static int fixture_manifest(const std::string&boot,const std::string&system,const std::string&state,
-                            const std::string&out,const std::string&disk){
-    Layout l;
-    l.ptuuid="564f4944";l.boot_label="BOOT";l.boot_uuid="564F-4944";l.boot_size=byte_size(boot);
-    l.system_label="SYSTEM";l.system_uuid="11111111-1111-4111-8111-111111111111";l.system_size=byte_size(system);
-    l.state_label="STATE";l.state_uuid="22222222-2222-4222-8222-222222222222";l.state_size=byte_size(state);
-    const std::string bh=sha_file(boot),sh=sha_file(system);
-    const std::string mbr=disk.empty()?"":mbr_digest(disk);
-    if(!hex64(bh)||!hex64(sh)||!l.state_size||(!disk.empty()&&!hex64(mbr)))return 60;
-    atomic_write(out,manifest_body(l,mbr,bh,sh));return 0;
-}
+#ifdef VOIDER_DEVELOPMENT
+#include "../dev/integrity.inc"
+#endif
+
 int main(int ac,char**av){
     C=cfg();
     std::string cmd=ac>1?av[1]:"status";
@@ -315,9 +313,11 @@ int main(int ac,char**av){
     if(cmd=="mark-updated"&&ac>2)return mark_updated(trim(av[2]));
     if(cmd=="stateprint"||cmd=="status")return stateprint();
     if(cmd=="recognize"&&ac==3&&hex64(av[2]))return std::cout<<short_code(av[2])<<"\n",0;
+#ifdef VOIDER_DEVELOPMENT
     if(cmd=="fixture-manifest"&&(ac==6||ac==7))return fixture_manifest(av[2],av[3],av[4],av[5],ac==7?av[6]:"");
     if(cmd=="fixture-verify"&&(ac==5||ac==6))return verify_paths(ac==6?av[5]:"",av[2],av[3],av[4],nullptr,ac==5);
     if(cmd=="fixture-external"&&ac==4){std::string fp=external_fingerprint(read_file(av[2]),sha_file(av[3]));if(!hex64(fp))return 61;std::cout<<fp<<"\n"<<short_code(fp)<<"\n";return 0;}
     if(cmd=="fixture-publish-current"&&ac==4){std::string fp=external_fingerprint(read_file(av[2]),sha_file(av[3]));if(!hex64(fp))return 61;publish_current_state(fp);return 0;}
+#endif
     std::cerr<<"usage: voider-integrity freeze|verify|state-load|state-commit [REASON]|mark-updated REASON|stateprint|status|recognize SHA256\n";return 2;
 }

@@ -12,14 +12,20 @@ case "$(basename "$0") $*" in
     "wg show "*" latest-handshakes") echo 'key 12345' ;;
     "wg show "*" endpoints") echo "key $LEARNED" ;;
     "wg set "*" peer key endpoint "*" persistent-keepalive 5") echo "$6" > "$RETRY" ;;
-    "ping -I wg42 "*|"ping -I wg0 "*) exit 0 ;;
     "conntrack -L -f ipv4 "*) test "${LOOKUP:-ok}" = ok ;;
     *) exit 1 ;;
 esac
 PROBE
 chmod +x "$tmp/probe"
-for tool in wg ip ping conntrack; do ln -s probe "$tmp/$tool"; done
+for tool in wg ip conntrack; do ln -s probe "$tmp/$tool"; done
 cat > "$tmp/test.cpp" <<'CPP'
+#include "voider_ping.hpp"
+static bool fake_ping(const std::string& ns,const std::string& iface,const std::string&,int){
+    const char* status=getenv("PING");
+    return (!status||std::string(status)=="up")&&
+           ((iface=="wg42"&&ns=="/run/netns/netns42")||(iface=="wg0"&&ns.empty()));
+}
+#define echo_probe fake_ping
 #define main daemon_main
 #include "voider_peerd.cpp"
 #undef main

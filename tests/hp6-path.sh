@@ -8,7 +8,6 @@ cat > "$tmp/probe" <<'PROBE'
 #!/bin/sh
 case "$(basename "$0") $*" in
     "ip netns exec netns42 "*) shift 3; exec "$@" ;;
-    "ping -I wg42 "*|"ping -I wg0 "*) test "${PING:-up}" = up ;;
     "wg show "*" latest-handshakes") echo 'key 12345' ;;
     "wg show "*" endpoints") echo "key [2001:db9::1]:$ENDPOINT_PORT" ;;
     "ip6tables -w -t nat -C PREROUTING -i eth0 -p udp --dport 20095 -j REDIRECT --to-ports 51820")
@@ -19,8 +18,15 @@ case "$(basename "$0") $*" in
 esac
 PROBE
 chmod +x "$tmp/probe"
-for tool in ip ping wg ip6tables conntrack; do ln -s probe "$tmp/$tool"; done
+for tool in ip wg ip6tables conntrack; do ln -s probe "$tmp/$tool"; done
 cat > "$tmp/test.cpp" <<'CPP'
+#include "voider_ping.hpp"
+static bool fake_ping(const std::string& ns,const std::string& iface,const std::string&,int){
+    const char* status=getenv("PING");
+    return (!status||std::string(status)=="up")&&
+           ((iface=="wg42"&&ns=="/run/netns/netns42")||(iface=="wg0"&&ns.empty()));
+}
+#define echo_probe fake_ping
 #define main daemon_main
 #include "voider_peerd.cpp"
 #undef main

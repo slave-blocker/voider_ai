@@ -95,8 +95,8 @@ fixtures**, not photos or captures of the paired appliances. Their captions
 identify examples. No customer/device fingerprint is embedded. To regenerate:
 
 ```sh
-make -j2 build/voider-ui
-./build/voider-ui --render-dir /tmp/voider-manual-ui
+make -j2 build/dev/voider-ui
+./build/dev/voider-ui --render-dir /tmp/voider-manual-ui
 python3 - <<'PY'
 from pathlib import Path
 from PIL import Image

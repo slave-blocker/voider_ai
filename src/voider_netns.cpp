@@ -1,3 +1,4 @@
+#include "voider_peer.hpp"
 #include "voider_nft.hpp"
 #include <arpa/inet.h>
 
@@ -5,41 +6,6 @@ static Cfg C;
 static void check(const std::string& command){
     if(vu::run("timeout 10 "+command,false))throw std::runtime_error(command);
 }
-static std::string pconf(const std::string&role,int id){
-    return (role=="client"?C.pc:C.ps)+"/"+std::to_string(id)+".conf";
-}
-static std::string ip_without_cidr(std::string s){
-    auto p=s.find('/');
-    if(p!=std::string::npos)s=s.substr(0,p);
-    return trim(s);
-}
-static int ip4_last_octet(const std::string&ip,int fallback){
-    unsigned a,b,c,d;
-    if(sscanf(ip.c_str(),"%u.%u.%u.%u",&a,&b,&c,&d)==4&&d>=1&&d<=254)return (int)d;
-    return fallback;
-}
-static std::string server_wg_ip(int x){
-    // Imported-server slots keep the master addressing split:
-    //   X selects the local namespace/dial slot.
-    //   s comes from the imported WireGuard cert address 172.31.0.s.
-    // The NAT/call-plane identity derived from s is 172.29.s.1, but that is
-    // NOT the WireGuard interface address.
-    std::string a=ip_without_cidr(val(pconf("server",x),"LOCAL_ADDR"));
-    if(a.rfind("172.31.0.",0)==0)return a;
-    a=ip_without_cidr(val(pconf("server",x),"ADDRESS"));
-    if(a.rfind("172.31.0.",0)==0)return a;
-    return "172.31.0."+std::to_string(x);
-}
-static std::string server_nat_identity(int x){
-    int s=ip4_last_octet(server_wg_ip(x),x);
-    return "172.29."+std::to_string(s)+".1";
-}
-static int server_wg_port(int x){
-    int fallback=51820+x;
-    int port=atoi(val(pconf("server",x),"PORT").c_str());
-    return port>=1024&&port<=65535?port:fallback;
-}
-
 // A single transaction adds or removes both directions of one pairing.
 // Keep X (this box's slot) distinct from s (the imported certificate index).
 static void media(int x,bool server,bool up){
@@ -70,9 +36,10 @@ static void server_up(int x){
     std::string id=std::to_string(x),ns="netns"+id,br="br"+id,va="veth"+id+"a",vb="veth"+id+"b",wg="wg"+id;
     std::string inside="ip -n "+ns+" ",exec="ip netns exec "+ns+" ";
     std::string bridge="172.30."+id+".1",hop="172.30."+id+".2",handoff="10."+id+".1.1";
-    std::string address=server_wg_ip(x),natid=server_nat_identity(x);
-    int slot=ip4_last_octet(address,0);
-    if(slot<2||slot>254||address!="172.31.0."+std::to_string(slot))throw std::runtime_error("invalid peer address");
+    PeerConfig config(C,"server",x);
+    int slot=config.address_slot(x);
+    if(!slot)throw std::runtime_error("invalid peer address");
+    std::string address="172.31.0."+std::to_string(slot),natid="172.29."+std::to_string(slot)+".1";
     if(!std::filesystem::exists("/run/netns/"+ns))check("ip netns add "+ns);
     ensure_link(br,"bridge");
     check("ip addr replace "+bridge+"/30 dev "+br);
@@ -91,7 +58,7 @@ static void server_up(int x){
         check("ip link set "+wg+" netns "+ns);
     }
     check(inside+"addr replace "+address+"/24 dev "+wg);
-    check(exec+"wg set "+wg+" listen-port "+std::to_string(server_wg_port(x)));
+    check(exec+"wg set "+wg+" listen-port "+std::to_string(config.wg_port("server",x)));
     check(inside+"link set "+wg+" up");
     std::string q=std::to_string(SERVER_QUEUE_BASE+x);
     // SIP is untracked on either port. The translator alone edits SIP/SDP.

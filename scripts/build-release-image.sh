@@ -57,20 +57,20 @@ cleanup(){
 trap cleanup EXIT INT TERM
 
 truncate -s "$IMAGE_BYTES" "$IMAGE"
-LOOP=$(losetup --find --show --partscan "$IMAGE")
-[ "$(lsblk -ndo TYPE "$LOOP")" = loop ] || die "$LOOP is not a loop device"
-BACK=$(losetup -n -O BACK-FILE "$LOOP" | sed -n '1p')
-[ "$(readlink -f "$BACK")" = "$(readlink -f "$IMAGE")" ] || die "loop backing-file mismatch"
-
+# Partition the regular file before the single kernel scan. Re-reading a
+# live table can race Alpine device removal while mkfs is opening a node.
 {
     printf 'label: dos\nlabel-id: 0x564f4944\nunit: sectors\nfirst-lba: 2048\n\n'
     printf 'start=%s, size=%s, type=c, bootable\n' "$((BOOT_OFFSET_BYTES/512))" "$((BOOT_SIZE_BYTES/512))"
     printf 'start=%s, size=%s, type=83\n' "$((SYSTEM_OFFSET_BYTES/512))" "$((SYSTEM_SIZE_BYTES/512))"
     printf 'start=%s, size=%s, type=83\n' "$((STATE_OFFSET_BYTES/512))" "$((STATE_SIZE_BYTES/512))"
-} | sfdisk "$LOOP"
-sfdisk --verify "$LOOP"
-partprobe "$LOOP" 2>/dev/null || true
-blockdev --rereadpt "$LOOP" 2>/dev/null || true
+} | sfdisk "$IMAGE"
+sfdisk --verify "$IMAGE"
+LOOP=$(losetup --find --show --partscan "$IMAGE")
+[ "$(lsblk -ndo TYPE "$LOOP")" = loop ] || die "$LOOP is not a loop device"
+BACK=$(losetup -n -O BACK-FILE "$LOOP" | sed -n '1p')
+[ "$(readlink -f "$BACK")" = "$(readlink -f "$IMAGE")" ] || die "loop backing-file mismatch"
+
 refresh_devices
 for n in 1 2 3; do
     i=0
