@@ -155,7 +155,7 @@ Bei Fehlern: Seite \pageref{de:help}. Nicht erneut teilen, nur weil die Verbindu
 
 \page{find}{14}{Direkt zur Nummer}
 \begin{enumerate}
-\item Auf der Startseite \UI{LINKS}, dann \UI{OPEN} drücken. \UI{CLIENTS} oder \UI{SERVERS} wählen.
+\item Auf der Startseite \UI{LINKS}, dann \UI{FIND} drücken. \UI{CLIENTS} oder \UI{SERVERS} wählen.
 \item Drei Karten zeigen die Nummer. Die ersten drei Tasten erhöhen einzeln Hunderter, Zehner und Einer. Links wechseln 0–2, auf den anderen Karten 0–9.
 \item Für Client 40: \textbf{040}. Ab 001: links bei 0 lassen, die zweite Taste viermal und die dritte neunmal drücken. Nach der letzten Ziffer kommt 0.
 \item Die vierte Taste, \UI{OPEN}, drücken. Zum Zurückgehen dieselbe Taste halten. Bei \UI{NOT SAVED} lässt sich die Nummer nicht öffnen.
@@ -188,12 +188,12 @@ Beide Seiten können anrufen. Für einen Rückruf die Adresse vom Voider-Display
 
 \textbf{Eine Beziehung neu verbinden:} Eintrag öffnen, \UI{MORE} \arr \UI{RETRY} wählen, dann \UI{RETRY} halten. Die Kopplung bleibt erhalten; andere Verbindungen laufen weiter.
 
-\textbf{Reset:} \UI{NET} \arr \UI{SYSTEM} \arr \UI{MORE} \arr \UI{RESET}, dann \UI{NEXT} und \UI{RESET} halten. Löscht alle Beziehungen und den SSH-Zugangsschlüssel, schaltet SSH aus und erzeugt neue Geräteidentitäten. Gegenstellen brauchen neue Kopplungen. Manche Einstellungen, darunter Sprache, bleiben. Neuen Code notieren. Kein Mittel gegen langsame Verbindungen.
+\textbf{Reset:} \UI{NET} \arr \UI{SYSTEM} \arr \UI{ADMIN} \arr \UI{RESET}, dann \UI{NEXT} und \UI{RESET} halten. Löscht alle Beziehungen und den SSH-Zugangsschlüssel, schaltet SSH aus und erzeugt neue Geräteidentitäten. Gegenstellen brauchen neue Kopplungen. Manche Einstellungen, darunter Sprache, bleiben. Neuen Code notieren. Kein Mittel gegen langsame Verbindungen.
 
 \page{status}{17}{Verbindungsstatus lesen}
 \UI{NET} zeigt Internet und Telefon. \UI{PHONE}: \UI{CONNECTED} heißt: Voider erreicht das Telefon.
 
-\textbf{Zahlen auf der Startseite:} 1/2 bedeutet: Eine von zwei gespeicherten Beziehungen ist verbunden. Clients und Server werden getrennt gezählt. Es sind keine Anrufzahlen.
+Die Startseite zeigt aktive und gespeicherte Verbindungen insgesamt und je Rolle. Fehlen noch Verbindungen, erscheint die Zeit seit dem letzten Verbindungsaufbau.
 
 \textbf{\UI{CONNECTED}:} Ein Weg zum anderen Voider ist aktiv. \textbf{\UI{CONNECTING}:} Ein Verbindungsversuch läuft. \textbf{\UI{OFFLINE}:} Kein aktiver Weg wird angezeigt. Das beweist nicht, dass der andere Voider ausgeschaltet ist.
 
@@ -230,11 +230,9 @@ Eine microSD-Karte im USB-Leser nimmt das installierte System samt Geräteidenti
 \end{enumerate}
 \heading{Von der Ersatzkarte starten}
 Pi herunterfahren und vom Strom trennen. Die Karte im Pi durch die Ersatzkarte ersetzen. Den USB-Leser abgezogen lassen. Beim Start den Code mit der Notiz für diese Karte vergleichen. Kontakte und Schlüssel sind wieder einsatzbereit.
-\heading{Ältere USB-Archive}
-Frühere STATE-Sicherungen auf der zugehörigen Installation über \UI{NET} \arr \UI{SYSTEM} \arr \UI{MORE} \arr \UI{ARCHIVE} laden. Archiv prüfen, Ersetzen bestätigen, Code notieren und neu starten.
 
 \page{ssh}{20}{Optional: Fernzugriff}
-Mit SSH verwaltet eine vertraute Fachperson Voider vom Computer. Für Anrufe unnötig. Öffnen: \UI{NET} \arr \UI{SYSTEM} \arr \UI{MORE} \arr \UI{SSH}. Anzeige: \UI{MANAGEMENT ON} oder \UI{MANAGEMENT OFF}.
+Mit SSH verwaltet eine vertraute Fachperson Voider vom Computer. Für Anrufe unnötig. Öffnen: \UI{NET} \arr \UI{SYSTEM} \arr \UI{ADMIN} \arr \UI{SSH}. Anzeige: \UI{MANAGEMENT ON} oder \UI{MANAGEMENT OFF}.
 
 \textbf{An oder aus:} \UI{ON} oder \UI{OFF} drücken, dann dieselbe Taste zur Bestätigung halten. Neuen Code notieren und bestätigen. Aus sperrt neue Anmeldungen, behält aber den Schlüssel. Bestehende Sitzungen können bleiben. Der interne Anruftransport ist getrennt.
 

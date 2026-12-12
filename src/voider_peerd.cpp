@@ -103,6 +103,7 @@ struct Peer {
         Method method=Method::None;
         std::string state="connecting";
         Clock::time_point updated=Clock::now();
+        long long last_connected_ms=0;
     } shared;
     std::atomic<bool> stop{false},done{false};
     std::thread worker;
@@ -914,8 +915,10 @@ static void worker(Peer& peer,LanDiscovery& lan){
             step(peer,lan);
             std::unique_lock<std::mutex> guard(peer.shared.mutex);
             peer.shared.discovering=peer.phase==Phase::Lan;
-            peer.shared.method=peer.phase==Phase::Up&&sip_ready?peer.selected:Method::None;
-            peer.shared.state=peer.phase==Phase::Up&&sip_ready?"connected":(peer.was_up||peer.phase==Phase::Backoff?"offline":"connecting");
+            const bool connected=peer.phase==Phase::Up&&sip_ready;
+            if(connected&&peer.shared.method==Method::None)peer.shared.last_connected_ms=vr::monotonic_ms();
+            peer.shared.method=connected?peer.selected:Method::None;
+            peer.shared.state=connected?"connected":(peer.was_up||peer.phase==Phase::Backoff?"offline":"connecting");
             peer.shared.updated=Clock::now();
             peer.shared.wake.wait_for(guard,std::chrono::milliseconds(100),[&]{return peer.stop||!running||!peer.shared.request.empty();});
         }
@@ -978,10 +981,12 @@ static void requested_resets(Peers& peers){
 
 static void write_status(const Peers& peers){
     int clients=0,servers=0,counts[8]={};std::ostringstream rows;
+    long long last_connected_ms=0;
     auto now=Clock::now();
     for(const auto& item:peers){
         Peer& peer=*item.second;auto& shared=peer.shared;
         std::lock_guard<std::mutex> guard(shared.mutex);
+        last_connected_ms=std::max(last_connected_ms,shared.last_connected_ms);
         Method method=!peer.stop&&!peer.done&&available(shared.method)&&now-shared.updated<std::chrono::seconds(15)?shared.method:Method::None;
         if(method!=Method::None){(peer.role=="client"?clients:servers)++;counts[unsigned(method)]++;}
         rows<<peer.role<<'_'<<peer.id<<'='<<method_name(method)<<'\n'
@@ -998,7 +1003,8 @@ static void write_status(const Peers& peers){
         {Method::Lan4,"lan_direct_ipv4"},{Method::Lan6,"lan_direct_ipv6"},
         {Method::Hole4,"holepunch_ipv4"},{Method::Hole6,"holepunch_ipv6"},{Method::Tor,"tor"}})
         out<<'\n'<<item.second<<'='<<counts[unsigned(item.first)];
-    out<<"\nupdated_monotonic_ms="<<std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count()
+    out<<"\nlast_connected_monotonic_ms="<<last_connected_ms
+       <<"\nupdated_monotonic_ms="<<std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count()
        <<'\n'<<rows.str();out.close();fs::rename(temporary,C.status);
 }
 

@@ -87,7 +87,7 @@ static std::string usb_error(const std::string&path,const std::string&fallback){
     for(const char*message:{"USB NOT READY","USB DISCONNECTED","USB READ FAILED","USB WRITE FAILED","USB IS MOUNTED","USB NOT SAFE","USB CHANGED","USB BUSY",
          "USB MOUNT FAILED","USB UNMOUNT FAILED","USB SYNC FAILED","USB VERIFY FAILED",
          "USB FORMAT FAILED","USB PARTITION FAILED","USB TOOL TIMEOUT","SYSTEM DISK",
-         "STATE SAVE FAILED","USB CONFIRMATION REQUIRED","RESTORE PENDING",
+         "STATE SAVE FAILED","USB CONFIRMATION REQUIRED",
          "SOURCE CARD INVALID","SOURCE CARD BUSY","CARD TOO SMALL"})
         if(last==message)return message;
     if(last=="USB_AMBIGUOUS")return "ONE USB KEY ONLY";
@@ -469,14 +469,6 @@ static int backup(const std::string&dev,const std::string&token){
     operation(rc?"failed":"remove",rc?usb_error("/run/voider/last-backup","BACKUP FAILED"):"SAFE TO REMOVE",rc?"":"100");
     return rc;
 }
-static int restore(const std::string&dev,const std::string&token,bool check){
-    if(root())return 1;
-    operation("working","CHECKING BACKUP","20");
-    int rc=run(std::string("/usr/local/sbin/voider-usb ")+(check?"restore-check ":"restore ")+shq(dev)+" "+shq(token)+" >/run/voider/last-restore 2>&1");
-    operation(rc?"failed":"done",rc?usb_error("/run/voider/last-restore","BACKUP INVALID"):"RESTORE READY");
-    return rc;
-}
-
 static int factory_reset(){
     if(root())return 1;
     operation("working","ERASING CONNECTIONS","10");
@@ -603,12 +595,8 @@ int main(int ac,char**av){
     if(c=="show-onion")return std::cout<<read1(C.node_onion)<<"\n",0;
     vr::Lock control("/run/voider/control.lock");
     if(!control.held()){std::cerr<<"MAIN_BUSY another action is running\n";return 75;}
-    if(c=="restore-reboot"&&fs::exists("/run/voider/restore-pending")){
-        if(root())return 1;
-        return run("sync")?72:run("/sbin/reboot");
-    }
     if(fs::exists("/run/voider/restore-pending")&&c!="poweroff"){
-        operation("failed","RESTORE PENDING");return 74;
+        operation("failed","STATE SAVE FAILED");return 74;
     }
     if(c=="usb-select"&&ac>=3)return run("/usr/local/sbin/voider-usb select "+shq(av[2]));
     if(c=="language-save"&&ac==3)return language_save(av[2]);
@@ -623,13 +611,12 @@ int main(int ac,char**av){
     if(c=="network-recover")return network_recover();
     if(c=="paths-apply"&&ac==3)return paths_apply(av[2]);
     if(c=="backup"&&ac>=4)return backup(av[2],av[3]);
-    if((c=="restore"||c=="restore-check")&&ac==4)return restore(av[2],av[3],c=="restore-check");
     if(c=="factory-reset")return factory_reset();
     if(c=="poweroff")return safe_shutdown();
     if(c=="reboot")return safe_shutdown(true);
     std::cerr<<"usage: voider-main language-save en|de|bg|status|support|usb-select erase|read|pair-export|"
                "admin-key-new|admin-key-revoke|admin-ssh-enable|admin-ssh-disable|"
                "import-device DEVICE|remove ROLE SLOT|"
-               "network-recover|paths-apply LIST|backup DEVICE TOKEN|restore-check DEVICE TOKEN|restore DEVICE TOKEN|factory-reset|poweroff|reboot|reset-connection ROLE ID|selftest\n";
+               "network-recover|paths-apply LIST|backup DEVICE TOKEN|factory-reset|poweroff|reboot|reset-connection ROLE ID|selftest\n";
     return 2;
 }

@@ -147,10 +147,10 @@ static int appliance_model(){
              "every UI page/button/short/long combination passes the pure state-machine test");
     if(fs::exists("build/voider-usb"))
         want(std::system("./build/voider-usb selftest >/tmp/voider-usb-selftest.log 2>&1")==0,
-             "USB bundle, restore archive, and fingerprint replacement tests pass");
+             "USB bundle, media selection and fingerprint replacement tests pass");
     want(usb.find("USB_AMBIGUOUS")!=std::string::npos&&usb.find("SYSTEM DISK")!=std::string::npos&&
          usb.find("confirmed_selection")!=std::string::npos&&usb.find("validate_bundle")!=std::string::npos&&
-         usb.find("UsbMount mount(media,true)")!=std::string::npos&&usb.find("valid_state_archive")!=std::string::npos&&
+         usb.find("UsbMount mount(media,true)")!=std::string::npos&&usb.find("check_archive(archive)")!=std::string::npos&&
          usb.find("set_conf_value(pconf(role,id),\"USB_FP\",bundle.fp)")!=std::string::npos&&
          mainctl.find("auto_usb")==std::string::npos,
          "USB erase requires unique safe media plus a bound confirmation; import is read-only and validated");

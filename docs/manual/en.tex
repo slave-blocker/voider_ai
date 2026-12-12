@@ -157,7 +157,7 @@ If an error appears, follow page \pageref{en:help}. Do not repeat Share just bec
 
 \page{find}{14}{Go straight to a number}
 \begin{enumerate}
-\item From Home, press \UI{LINKS}, then \UI{OPEN}. Choose \UI{CLIENTS} or \UI{SERVERS}.
+\item From Home, press \UI{LINKS}, then \UI{FIND}. Choose \UI{CLIENTS} or \UI{SERVERS}.
 \item Three cards show the connection number. The first three buttons advance the hundreds, tens and units separately. The left card cycles 0–2; the other two cycle 0–9.
 \item For Client 40, set \textbf{040}. From 001: leave the first card at 0, press the second button four times and the third nine times. Digits wrap to zero.
 \item Press the fourth button, \UI{OPEN}. Hold it to go back instead. An unsaved number shows \UI{NOT SAVED}; opening is disabled.
@@ -190,11 +190,11 @@ Either end can place a call. Voider's buttons do not dial. For a return call, us
 
 \textbf{Retry one relationship:} Open the entry, choose \UI{MORE} \arr \UI{RETRY}, then hold \UI{RETRY}. Pairing is kept; other connections keep running.
 
-\textbf{Factory reset:} \UI{NET} \arr \UI{SYSTEM} \arr \UI{MORE} \arr \UI{RESET}, then \UI{NEXT} and held \UI{RESET}. This removes all relationships and the SSH access key, switches SSH off and creates new device identities. Old peers need new pairing. Some settings, including language, remain. Record the new code. Do not use reset to fix a slow connection.
+\textbf{Factory reset:} \UI{NET} \arr \UI{SYSTEM} \arr \UI{ADMIN} \arr \UI{RESET}, then \UI{NEXT} and held \UI{RESET}. This removes all relationships and the SSH access key, switches SSH off and creates new device identities. Old peers need new pairing. Some settings, including language, remain. Record the new code. Do not use reset to fix a slow connection.
 
 \page{status}{17}{Read the connection status}
 \textbf{\UI{NET}} opens Internet and phone status. \UI{PHONE}: \UI{CONNECTED} means Voider can reach the phone.
-\textbf{Home totals:} 1/2 means one of two saved relationships is connected. Clients and Servers are counted separately. It is not a count of calls.
+Home shows connected links out of saved links, overall and by role. While some are offline, it also shows how long ago the last link connected.
 
 \textbf{\UI{CONNECTED}:} a path to the other Voider is active. \textbf{\UI{CONNECTING}:} it is trying. \textbf{\UI{OFFLINE}:} no active path is shown. This alone does not prove that the other Voider is switched off.
 
@@ -231,11 +231,9 @@ Use a spare microSD in a USB card reader. The spare only needs room through the 
 \end{enumerate}
 \heading{Boot from the spare}
 Shut down, disconnect power and swap the card in the Pi for the spare. Leave the USB reader disconnected. At startup, compare the code with the record for this spare. The same contacts and keys work again.
-\heading{Older USB archives}
-For a previous STATE-only backup, use \UI{NET} \arr \UI{SYSTEM} \arr \UI{MORE} \arr \UI{ARCHIVE} on its matching installation. Check the archive, confirm replacement, record the code and restart.
 
 \page{ssh}{20}{Optional: remote access}
-SSH lets a trusted administrator manage Voider from a computer. It is not needed for calls. Open \UI{NET} \arr \UI{SYSTEM} \arr \UI{MORE} \arr \UI{SSH}. The screen shows \UI{MANAGEMENT ON} or \UI{MANAGEMENT OFF}.
+SSH lets a trusted administrator manage Voider from a computer. It is not needed for calls. Open \UI{NET} \arr \UI{SYSTEM} \arr \UI{ADMIN} \arr \UI{SSH}. The screen shows \UI{MANAGEMENT ON} or \UI{MANAGEMENT OFF}.
 
 \textbf{Switch on or off:} press \UI{ON} or \UI{OFF}, then hold the same label on the confirmation screen. Record and confirm the new code. Off blocks new management logins but keeps the key. Existing sessions may remain. The internal call transport is separate.
 

@@ -325,7 +325,6 @@ static void finish_write(const Media&m,UsbMount&mount,const std::vector<std::str
 }
 static void safe_to_remove(){fs::remove(selection_file);std::cout<<"SAFE_TO_REMOVE\n";}
 
-static std::string current_system_digest(){return text_val(read_file(C.integrity_manifest),"COMBINED_SHA256");}
 static bool valid_wg_key(const std::string&value){
     std::string s=trim(value);
     return s.size()==44&&s.back()=='='&&std::all_of(s.begin(),s.end()-1,[](unsigned char c){return std::isalnum(c)||c=='+'||c=='/';});
@@ -409,30 +408,22 @@ static bool safe_member(std::string path){
     }
     return false;
 }
-static bool safe_state_member(std::string path){
-    path=archive_path(path);if(!clean_member(path))return false;
-    for(std::string allowed:csv(C.state_allowlist)){
-        allowed=trim(allowed);if(!allowed.empty()&&allowed.front()=='/')allowed.erase(0,1);
-        if(path==allowed||path.rfind(allowed+"/",0)==0||allowed.rfind(path+"/",0)==0)return true;
-    }
-    return false;
-}
-static void check_archive(const std::string&archive,bool state){
-    require(fs::is_regular_file(archive)&&!fs::is_symlink(archive)&&fs::file_size(archive)<=(state?512ull:4ull)*1024*1024,
-            state?"BACKUP_INVALID file":"USB_INVALID bundle file",40);
-    std::string flag=state?"z":"",listing=capture("tar -t"+flag+"f "+shq(archive));
+static void check_archive(const std::string&archive){
+    require(fs::is_regular_file(archive)&&!fs::is_symlink(archive)&&fs::file_size(archive)<=4ull*1024*1024,
+            "USB_INVALID bundle file",40);
+    std::string listing=capture("tar -tf "+shq(archive));
     require(!listing.empty(),"USB_INVALID archive",41);
     std::istringstream names(listing);std::set<std::string> seen;std::string member;
     while(std::getline(names,member)){
-        require(state?safe_state_member(member):safe_member(member),"USB_INVALID archive path",42);
+        require(safe_member(member),"USB_INVALID archive path",42);
         require(seen.insert(archive_path(member)).second,"USB_INVALID duplicate member",42);
     }
-    std::istringstream types(capture("tar -tv"+flag+"f "+shq(archive)));
+    std::istringstream types(capture("tar -tvf "+shq(archive)));
     while(std::getline(types,member))require(!member.empty()&&(member[0]=='-'||member[0]=='d'),"USB_INVALID archive link",43);
 }
 struct Bundle {std::string fp,id,dir;};
 static Bundle validate_bundle(const std::string&archive,const std::string&probe){
-    check_archive(archive,false);fs::create_directories(probe);
+    check_archive(archive);fs::create_directories(probe);
     // Reject oversized sparse members as well as links and traversal paths.
     command("ulimit -f 8192; tar --no-same-owner --no-same-permissions --keep-old-files -C "+shq(probe)+" -xf "+shq(archive),"USB_INVALID extraction");
     Bundle bundle{sha(archive),text_val(read_file(probe+"/meta/manifest.txt"),"ID"),probe};
@@ -451,9 +442,6 @@ static Bundle validate_bundle(const std::string&archive,const std::string&probe)
     for(const auto*file:{"meta/sftp_key","meta/CAP2"})
         require(fs::is_regular_file(probe+"/"+file)&&fs::file_size(probe+"/"+file)>0,"USB_INVALID manifest",46);
     return bundle;
-}
-static bool valid_state_archive(const std::string&archive){
-    try{check_archive(archive,true);return true;}catch(const Failure&){return false;}
 }
 static Bundle read_bundle(const std::string&dev,const std::string&work){
     Media media=ready_media(dev,false);
@@ -703,23 +691,6 @@ static int backup_usb(const std::string&dev,const std::string&token){
     safe_to_remove();
     return 0;
 }
-static int restore_usb(const std::string&dev,const std::string&token,bool check){
-    require(!token.empty(),"USB CONFIRMATION REQUIRED",24);
-    Media media=ready_media(dev,false,token);WorkDir work;UsbMount mount(media,true);
-    std::string archive=C.usb_mount+"/voider-backup.tar.gz",metadata=C.usb_mount+"/voider-backup.meta";
-    require(fs::is_regular_file(metadata)&&!fs::is_symlink(metadata)&&fs::file_size(metadata)<=4096,"BACKUP_INVALID",53);
-    std::ifstream input(metadata);require(input.good(),"USB READ FAILED");
-    std::string meta((std::istreambuf_iterator<char>(input)),std::istreambuf_iterator<char>());require(!input.bad(),"USB READ FAILED");
-    require(text_val(meta,"FORMAT")=="VOIDER_BACKUP_2"&&valid_hex(text_val(meta,"STATE_TAR_SHA256"),64)&&
-        valid_hex(text_val(meta,"SYSTEM_SHA256"),64)&&text_val(meta,"SYSTEM_SHA256")==current_system_digest()&&
-        fs::is_regular_file(archive)&&!fs::is_symlink(archive)&&fs::file_size(archive)<=512ull*1024*1024,"BACKUP_INVALID",53);
-    copy_verified(archive,work.path+"/state.tar.gz",true);mount.close();
-    require(sha(work.path+"/state.tar.gz")==text_val(meta,"STATE_TAR_SHA256")&&valid_state_archive(work.path+"/state.tar.gz"),"BACKUP_INVALID",53);
-    std::string selected=read_file(selection_file),hash=sha(work.path+"/state.tar.gz");
-    if(check){set_conf_value(selection_file,"BACKUP_SHA256",hash);std::cout<<"BACKUP_VALID\n";return 0;}
-    require(text_val(selected,"BACKUP_SHA256")==hash,"BACKUP_INVALID",53);
-    command("/usr/local/sbin/voider-integrity state-restore "+shq(work.path+"/state.tar.gz"),"STATE SAVE FAILED",45);std::cout<<"RESTORE_OK\n";safe_to_remove();return 0;
-}
 static int test_format(const std::string&dev){
     require(base_name(dev).rfind("loop",0)==0&&env_yes("VOIDER_USB_TEST_ALLOW_LOOP"),"TEST_REQUIRES_LOOP",60);
     Media media=ready_media(dev,true,"",true);format_usb(media,true);
@@ -729,7 +700,6 @@ static int selftest(){
     int cases=0;auto want=[&](bool ok,const std::string&label){cases++;require(ok,"USB_TEST FAIL "+label,1);};
     want(safe_member("./meta/manifest.txt"),"bundle allowlist");
     want(!safe_member("../../etc/shadow")&&!safe_member("meta/../shadow"),"bundle traversal");
-    want(safe_state_member("etc/hostname")&&!safe_state_member("etc/shadow"),"curated state");
     want(valid_wg_key(std::string(43,'A')+"=")&&valid_onion(std::string(56,'a')+".onion"),"key shapes");
     std::string public_key="ssh-ed25519 "+std::string(44,'A');
     want(valid_host_pin(public_key)&&valid_host_pin(std::string(56,'a')+".onion "+public_key)&&
@@ -739,11 +709,7 @@ static int selftest(){
     int probes=0;Media m=wait_media([&]{if(++probes<3)throw Failure(20,"USB NOT READY");return Media{"ready","1","test"};});
     want(probes==3&&m.dev=="ready","delayed enumeration retries");
     probes=0;try{wait_media([&]()->Media{probes++;throw Failure(23,"USB IS MOUNTED");});}catch(const Failure&e){want(probes==1&&std::string(e.what())=="USB IS MOUNTED","exact rejection retained");}
-    WorkDir work("/tmp");fs::create_directories(work.path+"/src/etc");write_file(work.path+"/src/etc/hostname","test\n");
-    command("tar -C "+shq(work.path+"/src")+" -czf "+shq(work.path+"/state.tar.gz")+" etc/hostname","TEST TAR FAILED");
-    want(valid_state_archive(work.path+"/state.tar.gz"),"valid restore archive");
-    command("tar -C "+shq(work.path+"/src")+" --transform='s#^etc#../etc#' -czf "+shq(work.path+"/bad.tar.gz")+" etc/hostname","TEST TAR FAILED");
-    want(!valid_state_archive(work.path+"/bad.tar.gz"),"restore traversal rejected");
+    WorkDir work("/tmp");
     std::string conf=work.path+"/peer.conf";write_file(conf,"ROLE=client\nUSB_FP=old\nUSB_FP=older\n");set_conf_value(conf,"USB_FP","new");
     want(read_file(conf)=="ROLE=client\nUSB_FP=new\n","fingerprint replacement");
     try{capture("exit 9");want(false,"command failure hidden");}catch(const Failure&e){want(std::string(e.what())=="USB TOOL FAILED","command failure propagates");}
@@ -756,7 +722,7 @@ int main(int argc,char**argv){
         std::string cmd=argc>1?argv[1]:"";
         if(cmd=="selftest")return selftest();
         require(geteuid()==0,"USB ROOT REQUIRED",1);UsbLock lock;
-        require(!fs::exists("/run/voider/restore-pending"),"RESTORE PENDING");
+        require(!fs::exists("/run/voider/restore-pending"),"STATE SAVE FAILED");
         // A killed predecessor may leave private staging in RAM. The exclusive
         // lock proves no live USB operation owns any of these work directories.
         for(const auto&entry:fs::directory_iterator("/run/voider"))
@@ -767,10 +733,9 @@ int main(int argc,char**argv){
         if(cmd=="fingerprint"&&argc==3)return fingerprint(argv[2]);
         if(cmd=="admin-new"&&argc==4)return admin_key_new(argv[2],argv[3]);
         if(cmd=="backup"&&argc==4)return backup_usb(argv[2],argv[3]);
-        if((cmd=="restore"||cmd=="restore-check")&&argc==4)return restore_usb(argv[2],argv[3],cmd=="restore-check");
         if(cmd=="test-format"&&argc==3)return test_format(argv[2]);
         if(cmd=="bundle"&&argc==5){WorkDir work;make_bundle(argv[2],argv[3],argv[4],work.path+"/source");return 0;}
-        std::cerr<<"usage: voider-usb select erase|read|spare | export ROLE ID DEVICE TOKEN | import ROLE ID DEVICE [FINGERPRINT] | fingerprint DEVICE | admin-new DEVICE TOKEN | bundle ROLE ID OUT.tar | backup DEVICE TOKEN | restore-check DEVICE TOKEN | restore DEVICE TOKEN | selftest\n";
+        std::cerr<<"usage: voider-usb select erase|read|spare | export ROLE ID DEVICE TOKEN | import ROLE ID DEVICE [FINGERPRINT] | fingerprint DEVICE | admin-new DEVICE TOKEN | bundle ROLE ID OUT.tar | backup DEVICE TOKEN | selftest\n";
         return 2;
     }catch(const Failure&e){
         if(!active_media.dev.empty())try{identity_present(active_media);}catch(const Failure&changed){std::cerr<<changed.what()<<"\n";return changed.code;}

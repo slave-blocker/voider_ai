@@ -67,8 +67,7 @@ as if they were on the same LAN.
   Backup creates a bootable spare microSD in a USB reader. It copies sector zero
   through the end of the installed STATE partition. A smaller spare works if
   those sectors fit. Voider verifies the copy and displays its check code.
-  To recover, power off, unplug the reader, swap cards and compare the code at startup. Older STATE-only USB archives use the matching
-  installation's combined digest and can still be loaded under Archive.
+  To recover, power off, unplug the reader, swap cards and compare the code at startup.
   The human STATE check covers the internal manifest and deterministic saved
   STATE archive. Compare the displayed fingerprint with your trusted record;
   Internet and calls stay off until both checks pass. After an intentional

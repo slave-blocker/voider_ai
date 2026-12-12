@@ -160,7 +160,9 @@ static inline int toi(const std::string&v,int d){
     }
 }
 static inline void setkv(Cfg&c,const std::string&k,const std::string&v){
-    // The phone link is fixed; accept old values without making them settings.
+    // Accept retired keys in existing STATE files without applying their values.
+    if(k=="QUEUE_SERVER_IN"||k=="TUNDUP_CIRCUITS"||k=="TUNDUP_STREAMS"||
+       k=="TUNDUP_SCHED"||k=="TUNDUP_MODE"||k=="TUNDUP_AEAD")return;
     if(k=="PHONE_IP"||k=="PHONE_GW"||k=="DHCP_START"||k=="DHCP_END"||
        k=="DHCP_NETMASK"||k=="DHCP_ROUTER"||k=="DHCP_DNS"||k=="DHCP_CIDR")return;
     if(k=="PHONE_IF")c.phone_if=v;
@@ -169,7 +171,6 @@ static inline void setkv(Cfg&c,const std::string&k,const std::string&v){
     else if(k=="CLIENT_TUN_IFS")c.client_ifs=v;
     else if(k=="SERVER_BR_PREFIX")c.server_br_prefix=v;
     else if(k=="QUEUE_CLIENT_IN")c.qc=toi(v,c.qc);
-    else if(k=="QUEUE_SERVER_IN")return; // Legacy queue has no rule producer.
     else if(k=="QUEUE_PHONE_OUT")c.qp=toi(v,c.qp);
     else if(k=="QUEUE_BYPASS")c.bypass=toi(v,c.bypass);
     else if(k=="PEER_CLIENT_DIR")c.pc=v;
@@ -208,10 +209,6 @@ static inline void setkv(Cfg&c,const std::string&k,const std::string&v){
     else if(k=="TOR_NETNS_SOCKS_IF")c.tor_netns_socks_if=v;
     else if(k=="TOR_NETNS_SOCKS_IP")c.tor_netns_socks_ip=v;
     else if(k=="TOR_NETNS_SOCKS_PORT")c.tor_netns_socks_port=toi(v,c.tor_netns_socks_port);
-    // Legacy settings remain readable in curated STATE, but select no behavior.
-    // Tundup always authenticates plaintext and duplicates on two Tor streams.
-    else if(k=="TUNDUP_CIRCUITS"||k=="TUNDUP_STREAMS"||k=="TUNDUP_SCHED"||
-            k=="TUNDUP_MODE"||k=="TUNDUP_AEAD"){}
     else if(k=="TRANSPORTS_AVAILABLE")c.transports_available=v;
     else if(k=="USB_REJECT_DIR")c.usb_reject_dir=v;
     else if(k=="BOOT_DEVICE")c.boot_dev=v;

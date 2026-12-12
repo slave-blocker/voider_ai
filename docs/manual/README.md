@@ -37,10 +37,10 @@ Actual final compilation:
 
 | PDF under `release/` | Pages | Language start pages |
 | --- | ---: | --- |
-| `voider-manual-de.pdf` | 15 | German 1 |
-| `voider-manual-en.pdf` | 15 | English 1 |
-| `voider-manual-bg.pdf` | 15 | Bulgarian 1 |
-| `voider-manual-de-en-bg.pdf` | 46 | German 2, English 17, Bulgarian 32 |
+| `voider-manual-de.pdf` | 21 | German 1 |
+| `voider-manual-en.pdf` | 21 | English 1 |
+| `voider-manual-bg.pdf` | 21 | Bulgarian 1 |
+| `voider-manual-de-en-bg.pdf` | 64 | German 2, English 23, Bulgarian 44 |
 
 The PDFs are A5, 148 × 210 mm, in reading order with clickable references and
 language/chapter bookmarks. Body text is 12 pt; captions and release notes are
@@ -71,7 +71,7 @@ same `TEXMFHOME`. Point `TEXFORMATS` at the resulting format as above.
 ## Maintain one set of instructions
 
 `manual.tex` owns typography, diagrams, navigation and edition selection.
-`de.tex`, `en.tex`, `bg.tex` have the same 15 named sections and procedures.
+`de.tex`, `en.tex`, `bg.tex` have the same 21 named sections and procedures.
 All editions include those same files; there are no separate combined-PDF
 translations. `ui-labels.tex` is generated from the application's TSV. `\UI{KEY}`
 prints the exact translated label without breaking it across lines.
@@ -117,9 +117,7 @@ these documentation fixtures does not declare the product/UI released.
 
 The three language sources describe the same USB and management procedures:
 SHARE and BACKUP require held erase confirmation. BACKUP makes a verified bootable
-spare microSD. Recovery uses a powered-off card swap. ADD and the older STATE
-archive reader validate their inputs read-only. Loading an archive requires a second confirmation, records the new check code,
-then requires an explicit restart. Saves from old RAM are blocked until restart.
+spare microSD. Recovery uses a powered-off card swap. ADD reads and validates the pairing bundle on a read-only mount.
 ADMIN offers contextual LOGIN KEY, SSH ON/OFF and permanent key removal. A failed
 USB operation retains the existing login key and access setting.
 

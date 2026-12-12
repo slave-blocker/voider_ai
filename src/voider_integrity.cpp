@@ -187,7 +187,7 @@ static void normalize_identity_state(const fs::path&root=fs::path()){
     fs::path admin=rooted(root,C.admin_auth_keys);if(fs::is_regular_file(admin)){run("chown root:root "+shq(admin.string()));run("chmod 600 "+shq(admin.string()));}
 }
 static int state_load(){fs::create_directories(C.ram_state_root);ensure_tor_runtime(C.ram_state_root);if(!fs::exists(C.state_tar)){std::cerr<<"STATE_ERROR state.tar.gz missing\n";return 30;}int rc=run("tar -C "+shq(C.ram_state_root)+" -xzf "+shq(C.state_tar));normalize_identity_state(C.ram_state_root);return rc;}
-static int save_archive(const std::string&archive,const std::string&reason,bool restore){
+static int save_archive(const std::string&archive,const std::string&reason){
     fs::create_directories("/run/voider");
     int lock=open("/run/voider/state-commit.lock",O_CREAT|O_RDWR|O_CLOEXEC|O_NOFOLLOW,0600);
     if(lock<0||flock(lock,LOCK_EX|LOCK_NB)){if(lock>=0)close(lock);return 34;}
@@ -215,15 +215,13 @@ static int save_archive(const std::string&archive,const std::string&reason,bool 
         if(chmod(next.c_str(),0600))throw std::runtime_error("STATE permissions");
         sync_path(next);
         if(sha_file(next)!=after)throw std::runtime_error("staged STATE differs");
-        // This RAM marker blocks every subsequent old-state save until reboot.
-        if(restore)atomic_write("/run/voider/restore-pending",after+"\n");
         fs::rename(next,C.state_tar);replaced=true;
         sync_path(C.state_dir);
         checked("sync -f "+shq(C.state_dir));
         checked("mount -o remount,ro "+shq(C.state_mount));
         if(sha_file(C.state_tar)!=after)throw std::runtime_error("saved STATE differs");
         if(hex64(fp))publish_current_state(fp);
-        if(!reason.empty()&&(restore||before!=after)&&hex64(fp)){
+        if(!reason.empty()&&before!=after&&hex64(fp)){
             atomic_write("/run/voider/state-updated.status","STATE=updated\nREASON="+reason+"\nEXTERNAL_STATE_SHA256="+fp+"\nEXTERNAL_STATE_CODE="+short_code(fp)+"\n");
             fs::remove("/run/voider/user-integrity.status");
         }
@@ -241,7 +239,7 @@ static int save_archive(const std::string&archive,const std::string&reason,bool 
                 if(read_file(v.first)==v.second)continue;
                 if(v.second.empty())fs::remove(v.first);else atomic_write(v.first,v.second);
             }
-            fs::remove("/run/voider/restore-pending");fs::remove(backup);
+            fs::remove(backup);
         }catch(const std::exception&rollback){
             // Keep old RAM from overwriting uncertain storage. The display
             // closes normal operations; retain the private RAM rollback copy.
@@ -254,7 +252,7 @@ static int save_archive(const std::string&archive,const std::string&reason,bool 
     fs::remove(backup);
     std::cout<<"STATE_TAR_SHA256 "<<after<<"\n";
     if(hex64(fp))std::cout<<"EXTERNAL_STATE_SHA256 "<<fp<<"\nEXTERNAL_STATE_CODE "<<short_code(fp)<<"\n";
-    if(!reason.empty()&&(restore||before!=after)&&hex64(fp))std::cout<<"STATE UPDATED\nREASON "<<reason<<"\n";
+    if(!reason.empty()&&before!=after&&hex64(fp))std::cout<<"STATE UPDATED\nREASON "<<reason<<"\n";
     return 0;
 }
 static int state_commit(const std::string&reason){
@@ -268,14 +266,7 @@ static int state_commit(const std::string&reason){
     int fd=mkstemp(pattern.data());if(fd<0)return 35;close(fd);
     struct Remove{std::string p;~Remove(){std::error_code ec;fs::remove(p,ec);}} remove{pattern};
     int rc=run("tar --sort=name --owner=0 --group=0 --numeric-owner --mtime='UTC 1970-01-01' --pax-option=delete=atime,delete=ctime -C / -czf "+shq(pattern)+" "+inc);
-    return rc?rc:save_archive(pattern,reason,false);
-}
-static int state_restore(const std::string&path){
-    // The USB owner supplies only its validated, private RAM staging file.
-    std::error_code ec;std::string actual=fs::canonical(path,ec).string();
-    if(geteuid()!=0||ec||actual!=path||actual.rfind("/run/voider/usb-work.",0)!=0||
-       fs::path(actual).filename()!="state.tar.gz"||!fs::is_regular_file(path))return 37;
-    return save_archive(path,"RESTORE",true);
+    return rc?rc:save_archive(pattern,reason);
 }
 static int mark_updated(const std::string&reason){
     std::string fp=external_fingerprint(read_file(C.integrity_manifest),sha_file(C.state_tar));if(!hex64(fp))return 33;
@@ -320,7 +311,6 @@ int main(int ac,char**av){
         return verify_paths(l.parent,l.boot,l.system,C.integrity_manifest,&l,legacy);
     }
     if(cmd=="state-load")return state_load();
-    if(cmd=="state-restore"&&ac==3)return state_restore(av[2]);
     if(cmd=="state-commit")return state_commit(ac>2?trim(av[2]):"");
     if(cmd=="mark-updated"&&ac>2)return mark_updated(trim(av[2]));
     if(cmd=="stateprint"||cmd=="status")return stateprint();
@@ -329,5 +319,5 @@ int main(int ac,char**av){
     if(cmd=="fixture-verify"&&(ac==5||ac==6))return verify_paths(ac==6?av[5]:"",av[2],av[3],av[4],nullptr,ac==5);
     if(cmd=="fixture-external"&&ac==4){std::string fp=external_fingerprint(read_file(av[2]),sha_file(av[3]));if(!hex64(fp))return 61;std::cout<<fp<<"\n"<<short_code(fp)<<"\n";return 0;}
     if(cmd=="fixture-publish-current"&&ac==4){std::string fp=external_fingerprint(read_file(av[2]),sha_file(av[3]));if(!hex64(fp))return 61;publish_current_state(fp);return 0;}
-    std::cerr<<"usage: voider-integrity freeze|verify|state-load|state-restore ARCHIVE|state-commit [REASON]|mark-updated REASON|stateprint|status|recognize SHA256\n";return 2;
+    std::cerr<<"usage: voider-integrity freeze|verify|state-load|state-commit [REASON]|mark-updated REASON|stateprint|status|recognize SHA256\n";return 2;
 }

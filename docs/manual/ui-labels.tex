@@ -103,10 +103,10 @@
 \expandafter\def\csname ui@bg@APPLY\endcsname{Приложи}
 \expandafter\def\csname ui@en@BACKUP\endcsname{Backup}
 \expandafter\def\csname ui@de@BACKUP\endcsname{Sichern}
-\expandafter\def\csname ui@bg@BACKUP\endcsname{Архив}
-\expandafter\def\csname ui@en@RESTOR\endcsname{Restore}
-\expandafter\def\csname ui@de@RESTOR\endcsname{Laden}
-\expandafter\def\csname ui@bg@RESTOR\endcsname{Върни}
+\expandafter\def\csname ui@bg@BACKUP\endcsname{Копие}
+\expandafter\def\csname ui@en@ADMIN\endcsname{Admin}
+\expandafter\def\csname ui@de@ADMIN\endcsname{Admin}
+\expandafter\def\csname ui@bg@ADMIN\endcsname{Админ}
 \expandafter\def\csname ui@en@SSH\endcsname{SSH}
 \expandafter\def\csname ui@de@SSH\endcsname{SSH}
 \expandafter\def\csname ui@bg@SSH\endcsname{SSH}
@@ -278,9 +278,6 @@
 \expandafter\def\csname ui@en@BACKUP TITLE\endcsname{Bootable spare}
 \expandafter\def\csname ui@de@BACKUP TITLE\endcsname{Ersatzkarte}
 \expandafter\def\csname ui@bg@BACKUP TITLE\endcsname{Резервна карта}
-\expandafter\def\csname ui@en@RESTORE\endcsname{Load a copy}
-\expandafter\def\csname ui@de@RESTORE\endcsname{Kopie laden}
-\expandafter\def\csname ui@bg@RESTORE\endcsname{Връщане на копие}
 \expandafter\def\csname ui@en@RESET DEVICE\endcsname{Factory reset}
 \expandafter\def\csname ui@de@RESET DEVICE\endcsname{Werkseinstellungen}
 \expandafter\def\csname ui@bg@RESET DEVICE\endcsname{Фабрични настройки}
@@ -308,6 +305,9 @@
 \expandafter\def\csname ui@en@SERVER\endcsname{Server}
 \expandafter\def\csname ui@de@SERVER\endcsname{Server}
 \expandafter\def\csname ui@bg@SERVER\endcsname{Сървър}
+\expandafter\def\csname ui@en@LAST LINK\endcsname{Last link @ ago}
+\expandafter\def\csname ui@de@LAST LINK\endcsname{Letzte Verbindung vor @}
+\expandafter\def\csname ui@bg@LAST LINK\endcsname{Последна връзка преди @}
 \expandafter\def\csname ui@en@CONNECTED\endcsname{Connected}
 \expandafter\def\csname ui@de@CONNECTED\endcsname{Verbunden}
 \expandafter\def\csname ui@bg@CONNECTED\endcsname{Свързан}
@@ -437,9 +437,6 @@
 \expandafter\def\csname ui@en@DISABLE SSH?\endcsname{Disable access?}
 \expandafter\def\csname ui@de@DISABLE SSH?\endcsname{Zugriff ausschalten?}
 \expandafter\def\csname ui@bg@DISABLE SSH?\endcsname{Спиране на достъп?}
-\expandafter\def\csname ui@en@RESTORE BACKUP?\endcsname{Replace your data?}
-\expandafter\def\csname ui@de@RESTORE BACKUP?\endcsname{Daten ersetzen?}
-\expandafter\def\csname ui@bg@RESTORE BACKUP?\endcsname{Замяна на данните?}
 \expandafter\def\csname ui@en@ERASE EVERYTHING?\endcsname{Delete all data?}
 \expandafter\def\csname ui@de@ERASE EVERYTHING?\endcsname{Alle Daten löschen?}
 \expandafter\def\csname ui@bg@ERASE EVERYTHING?\endcsname{Изтриване на всичко?}
@@ -485,6 +482,9 @@
 \expandafter\def\csname ui@en@PAIRING FAILED\endcsname{Pairing failed}
 \expandafter\def\csname ui@de@PAIRING FAILED\endcsname{Verbindung fehlgeschlagen}
 \expandafter\def\csname ui@bg@PAIRING FAILED\endcsname{Неуспешно свързване}
+\expandafter\def\csname ui@en@STORAGE FAILURE\endcsname{Storage error}
+\expandafter\def\csname ui@de@STORAGE FAILURE\endcsname{Speicherfehler}
+\expandafter\def\csname ui@bg@STORAGE FAILURE\endcsname{Грешка при запис}
 \expandafter\def\csname ui@en@STATE SAVE FAILED\endcsname{Save failed}
 \expandafter\def\csname ui@de@STATE SAVE FAILED\endcsname{Speichern fehlgeschlagen}
 \expandafter\def\csname ui@bg@STATE SAVE FAILED\endcsname{Неуспешен запис}
@@ -550,22 +550,13 @@
 \expandafter\def\csname ui@bg@ADMIN KEY INVALID\endcsname{Невалиден ключ за достъп}
 \expandafter\def\csname ui@en@BACKUP FAILED\endcsname{Backup failed}
 \expandafter\def\csname ui@de@BACKUP FAILED\endcsname{Sicherung fehlgeschlagen}
-\expandafter\def\csname ui@bg@BACKUP FAILED\endcsname{Неуспешен архив}
-\expandafter\def\csname ui@en@BACKUP INVALID\endcsname{Invalid backup}
-\expandafter\def\csname ui@de@BACKUP INVALID\endcsname{Ungültige Sicherung}
-\expandafter\def\csname ui@bg@BACKUP INVALID\endcsname{Невалиден архив}
-\expandafter\def\csname ui@en@CHECKING BACKUP\endcsname{Checking backup}
-\expandafter\def\csname ui@de@CHECKING BACKUP\endcsname{Sicherung prüfen}
-\expandafter\def\csname ui@bg@CHECKING BACKUP\endcsname{Проверка на архива}
+\expandafter\def\csname ui@bg@BACKUP FAILED\endcsname{Неуспешно копиране}
 \expandafter\def\csname ui@en@CHECKING PHONE CABLE\endcsname{Checking phone}
 \expandafter\def\csname ui@de@CHECKING PHONE CABLE\endcsname{Telefon prüfen}
 \expandafter\def\csname ui@bg@CHECKING PHONE CABLE\endcsname{Проверка на телефона}
 \expandafter\def\csname ui@en@CONNECTION REMOVED\endcsname{Connection deleted}
 \expandafter\def\csname ui@de@CONNECTION REMOVED\endcsname{Verbindung gelöscht}
 \expandafter\def\csname ui@bg@CONNECTION REMOVED\endcsname{Връзката е изтрита}
-\expandafter\def\csname ui@en@ERASING BACKUP KEY\endcsname{Erasing backup USB}
-\expandafter\def\csname ui@de@ERASING BACKUP KEY\endcsname{Sicherungsstick leeren}
-\expandafter\def\csname ui@bg@ERASING BACKUP KEY\endcsname{Изтриване на USB архива}
 \expandafter\def\csname ui@en@ERASING CONNECTIONS\endcsname{Deleting connections}
 \expandafter\def\csname ui@de@ERASING CONNECTIONS\endcsname{Verbindungen löschen}
 \expandafter\def\csname ui@bg@ERASING CONNECTIONS\endcsname{Изтриване на връзките}
@@ -611,9 +602,6 @@
 \expandafter\def\csname ui@en@RESET SAVE FAILED\endcsname{Reset save failed}
 \expandafter\def\csname ui@de@RESET SAVE FAILED\endcsname{Reset nicht gespeichert}
 \expandafter\def\csname ui@bg@RESET SAVE FAILED\endcsname{Неуспешен запис при нулиране}
-\expandafter\def\csname ui@en@RESTORE READY\endcsname{Backup restored}
-\expandafter\def\csname ui@de@RESTORE READY\endcsname{Sicherung geladen}
-\expandafter\def\csname ui@bg@RESTORE READY\endcsname{Архивът е възстановен}
 \expandafter\def\csname ui@en@RETRYING NETWORK\endcsname{Restarting network}
 \expandafter\def\csname ui@de@RETRYING NETWORK\endcsname{Netz neu starten}
 \expandafter\def\csname ui@bg@RETRYING NETWORK\endcsname{Рестартиране на мрежата}
@@ -764,18 +752,6 @@
 \expandafter\def\csname ui@en@USB DISCONNECTED\endcsname{USB disconnected}
 \expandafter\def\csname ui@de@USB DISCONNECTED\endcsname{USB getrennt}
 \expandafter\def\csname ui@bg@USB DISCONNECTED\endcsname{USB е изключен}
-\expandafter\def\csname ui@en@RESTORE PENDING\endcsname{Restart to apply}
-\expandafter\def\csname ui@de@RESTORE PENDING\endcsname{Zum Anwenden neu starten}
-\expandafter\def\csname ui@bg@RESTORE PENDING\endcsname{Рестарт за прилагане}
-\expandafter\def\csname ui@en@REPLACES SETTINGS\endcsname{Replaces all settings}
-\expandafter\def\csname ui@de@REPLACES SETTINGS\endcsname{Ersetzt alle Einstellungen}
-\expandafter\def\csname ui@bg@REPLACES SETTINGS\endcsname{Заменя всички настройки}
-\expandafter\def\csname ui@en@RESTART REQUIRED\endcsname{Restart required}
-\expandafter\def\csname ui@de@RESTART REQUIRED\endcsname{Neustart erforderlich}
-\expandafter\def\csname ui@bg@RESTART REQUIRED\endcsname{Нужен е рестарт}
-\expandafter\def\csname ui@en@RESTART TO APPLY\endcsname{Restart to apply}
-\expandafter\def\csname ui@de@RESTART TO APPLY\endcsname{Zum Anwenden neu starten}
-\expandafter\def\csname ui@bg@RESTART TO APPLY\endcsname{Рестарт за прилагане}
 \expandafter\def\csname ui@en@INSERT USB STICK\endcsname{Insert USB stick}
 \expandafter\def\csname ui@de@INSERT USB STICK\endcsname{USB-Stick einstecken}
 \expandafter\def\csname ui@bg@INSERT USB STICK\endcsname{Поставете USB памет}
@@ -833,6 +809,3 @@
 \expandafter\def\csname ui@en@CARD TOO SMALL\endcsname{Card too small}
 \expandafter\def\csname ui@de@CARD TOO SMALL\endcsname{Karte zu klein}
 \expandafter\def\csname ui@bg@CARD TOO SMALL\endcsname{Малка карта}
-\expandafter\def\csname ui@en@ARCHIVE\endcsname{Archive}
-\expandafter\def\csname ui@de@ARCHIVE\endcsname{Archiv}
-\expandafter\def\csname ui@bg@ARCHIVE\endcsname{Архив}
