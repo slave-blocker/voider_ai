@@ -6,4 +6,6 @@ while ! timeout -k 2 5 chronyc -n waitsync 1 1 0 1 >/dev/null 2>&1; do
     sleep 2
 done
 touch /run/voider/clock-initialized || exit 1
+# Delimit bootstrap notices in the supervised log across Tor restarts.
+echo "voider-tor pid=$$"
 exec /usr/bin/tor "$@"

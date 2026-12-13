@@ -27,6 +27,15 @@ static int selftest(){
     if(local_ntp_ready("Reference ID    : 53899587 (ntp3.duocast.net)\n"
                        "Leap status     : Not synchronised\n"))return 11;
     if(local_ntp_ready("Leap status     : Normal\n"))return 12;
+    TorBootstrap tor;
+    std::istringstream notices("[notice] Bootstrapped 100% (done): Done\n");
+    tor.read(notices);if(tor.percent!=-1)return 24;
+    std::istringstream restart("voider-tor pid=123\n[notice] Bootstrapped 100% (done): Done\nvoider-tor pid=124\n");
+    tor.read(restart);if(tor.pid!=124||tor.percent!=-1)return 25;
+    std::istringstream starting("Jan 01 [notice] Bootstrapped 45% (loading)\n[notice] Bootstrapped 101%\n");
+    tor.read(starting);if(tor.percent!=45)return 26;
+    std::istringstream ready("[notice] Bootstrapped 100% (done): Done\n");
+    tor.read(ready);if(tor.percent!=100)return 27;
     int failures=0;
     if(health_lost(failures,true)||failures!=0)return 13;
     if(health_lost(failures,false)||failures!=1)return 14;

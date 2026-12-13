@@ -19,6 +19,7 @@
 #include <unistd.h>
 
 #include <chrono>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -957,7 +958,38 @@ static void requested_resets(Peers& peers){
     }
 }
 
+// Only accept notices from the latest supervised Tor launch. A listening
+// SOCKS port or a tunnel count says nothing about bootstrap completion.
+struct TorBootstrap {
+    int pid=0,percent=-1;
+    void read(std::istream& log){
+        const std::string launch="voider-tor pid=";
+        std::string line;
+        while(std::getline(log,line)){
+            if(line.rfind(launch,0)==0){
+                pid=toi(line.substr(launch.size()),0);percent=-1;
+                continue;
+            }
+            auto at=line.find("[notice] Bootstrapped ");
+            if(!pid||at==std::string::npos)continue;
+            int value=0;char suffix=0;
+            if(std::sscanf(line.c_str()+at,"[notice] Bootstrapped %3d%c",&value,&suffix)==2
+               &&suffix=='%'&&value>=0&&value<=100)percent=value;
+        }
+    }
+    int progress(){
+        if(percent!=100||!alive()){
+            std::ifstream log("/run/voider/tor.log");
+            read(log);
+            if(!alive()){pid=0;percent=-1;}
+        }
+        return percent;
+    }
+    bool alive()const{return pid>0&&read1("/proc/"+std::to_string(pid)+"/comm")=="tor";}
+};
+
 static void write_status(const Peers& peers){
+    static TorBootstrap tor;
     int clients=0,servers=0,counts[8]={};std::ostringstream rows;
     long long last_connected_ms=0;
     auto now=Clock::now();
@@ -975,7 +1007,8 @@ static void write_status(const Peers& peers){
     std::string temporary=C.status+".tmp";std::ofstream out(temporary,std::ios::trunc);
     out<<"clients_connected="<<clients<<"\nservers_connected="<<servers
        <<"\ntotal_connected="<<clients+servers<<"\nmax_clients="<<C.maxc
-       <<"\nmax_servers="<<C.maxs<<"\nmax_peers="<<C.maxp;
+       <<"\nmax_servers="<<C.maxs<<"\nmax_peers="<<C.maxp
+       <<"\ntime_ready="<<ntp_ready.load()<<"\ntor_bootstrap="<<tor.progress();
     for(const auto& item:std::vector<std::pair<Method,const char*>>{
         {Method::Direct6,"direct_ipv6"},{Method::Direct4,"direct_ipv4"},
         {Method::Lan4,"lan_direct_ipv4"},{Method::Lan6,"lan_direct_ipv6"},

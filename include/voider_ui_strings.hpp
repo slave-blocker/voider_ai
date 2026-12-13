@@ -5,6 +5,8 @@
 #include <string>
 inline const std::map<std::string,std::array<std::string,3>> ui_strings = {
 {"VOIDER",{"VOIDER","VOIDER","VOIDER"}},
+{"TIME",{"Time","Zeit","Час"}},
+{"YES",{"yes","ja","да"}},
 {"POWER",{"Power","Aus","Стоп"}},
 {"LINKS",{"Links","Kontakte","Връзки"}},
 {"CHECK",{"Check","Prüfen","Провери"}},

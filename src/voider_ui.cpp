@@ -74,6 +74,8 @@ static std::string tr(const std::string&key){
 }
 
 struct State{
+    bool time_ready=false;
+    int tor_bootstrap=-1;
     bool boot=false,os_ok=false,os_checking=false,wan_carrier=false,wan=false,net=false;
     bool phone_carrier=false,phone=false,ipv6=false,admin_key=false,admin_ssh=false,state_update_pending=false;
     int peers=0,os_progress=0, cursor=-1,language_choice=-1,contact_number=1;
@@ -116,6 +118,10 @@ static State snapshot(){
     s.wan_carrier=wan["CARRIER"]=="up";s.wan=s.wan_carrier&&wan["ROUTE"]=="ok";
     s.net=wan["NET"]=="ok";s.phone_carrier=phone["CARRIER"]=="up";s.phone=phone["REACHABLE"]=="yes";
     s.ipv6=wan["IPV6_READY"]=="1";s.peers=atoi(peer["total_connected"].c_str());
+    s.time_ready=peer["time_ready"]=="1";
+    const auto& progress=peer["tor_bootstrap"];
+    if(!progress.empty()&&progress.size()<=3&&progress.find_first_not_of("0123456789")==std::string::npos)
+        s.tor_bootstrap=toi(progress,-1);
     Cfg live=cfg();
     if(fs::exists("/run/voider/restore-pending")||(fs::exists("/run/voider/state-changing")&&op["STATE"]!="working")){
         s.integrity_state="failure";
@@ -309,7 +315,23 @@ static std::string fitted_value(const std::string&value,int width){
     return clean+"...";
 }
 static void label(Canvas&c,int x,int y,int w,int h,const std::string&key,int size,RGB ink,bool center=true){line(c,x,y,w,h,tr(key),size,ink,center);}
-static void header(Canvas&c,const std::string&title,const State&,bool=true){c.rect(0,0,320,40,NAVY);label(c,12,2,296,36,title,24,WHITE,false);}
+static std::string time_label(const State&s){return tr("TIME")+" "+(s.time_ready?tr("YES"):"...");}
+static std::string tor_label(const State&s){
+    int n=s.tor_bootstrap;
+    if(n>=0&&n<100)return tr("TOR")+" "+std::to_string(n)+"%";
+    return tr("TOR")+" "+(n==100?tr("YES"):"...");
+}
+static void header(Canvas&c,const std::string&title,const State*home=nullptr){
+    c.rect(0,0,320,40,NAVY);
+    label(c,12,2,home?84:296,36,title,24,WHITE,false);
+    if(!home)return;
+    auto status=[&](int x,int width,const std::string&text,bool ready){
+        c.rect(x,5,width,30,ready?GREEN:YELLOW);
+        line(c,x+3,5,width-6,30,text,24,ready?WHITE:NAVY);
+    };
+    status(102,110,time_label(*home),home->time_ready);
+    status(218,94,tor_label(*home),home->tor_bootstrap==100);
+}
 
 enum class Action{
     None,UsbDone,Home,Contacts,ContactOpen,Previous,Next,ContactKinds,SelectClients,SelectServers,SelectCurrent,
@@ -519,15 +541,11 @@ static std::string last_link_age(long long seconds){
     return text.replace(text.find('@'),1,age);
 }
 static void render(Canvas&c,const std::string&page,const State&s){
-    PageSpec p=spec(page,s);c.clear(CREAM);header(c,p.title,s);
+    PageSpec p=spec(page,s);c.clear(CREAM);header(c,p.title,page=="home"?&s:nullptr);
     if(page=="home"){
         int clients=0,servers=0,cc=0,sc=0;
         for(const auto&x:s.contacts){bool up=contact_connected(s,x);if(x.role=="client"){clients++;cc+=up;}else{servers++;sc+=up;}}
         const int total=clients+servers,connected=cc+sc;
-        if(total){
-            const auto summary=tr("CONNECTED")+" "+std::to_string(connected)+"/"+std::to_string(total);
-            line(c,104,2,204,36,summary,28,WHITE);
-        }
         const bool show_age=connected<total&&s.last_link_seconds>=0;
         const int height=show_age?52:66;
         auto role_row=[&](int y,RGB color,const std::string&role,int count,int saved){
@@ -926,8 +944,8 @@ static FactoryIntent factory_intent(const std::string&state,int number,const std
 
 static void render_ssh(const std::string&page,const State&s){
     PageSpec p=spec(page,s);std::cout<<tr(p.title)<<"\n"<<tr(failure_reason(s))<<"\n";
-    if(page=="home"&&!s.contacts.empty()){
-        std::cout<<tr("CONNECTED")<<" "<<s.peers<<"/"<<s.contacts.size()<<"\n";
+    if(page=="home"){
+        std::cout<<time_label(s)<<"  "<<tor_label(s)<<"\n";
         if(s.peers<(int)s.contacts.size()&&s.last_link_seconds>=0)std::cout<<last_link_age(s.last_link_seconds)<<"\n";
     }
     if(page=="admin_new_confirm"){
@@ -958,7 +976,7 @@ static PageSpec factory_spec(const std::string&state){
 static void render_factory(Canvas&c,const std::map<std::string,std::string>&f){
     std::string state=f.count("STATE")?f.at("STATE"):"READY";
     if(state=="REBOOTING"){c.clear(OFF);return;}
-    State none;auto p=factory_spec(state);c.clear(CREAM);header(c,p.title,none);
+    auto p=factory_spec(state);c.clear(CREAM);header(c,p.title);
     if(state=="LANGUAGE"){
         static const std::array<std::string,3> names={"English","Deutsch","Български"};
         line(c,12,70,296,80,names[read1("/run/voider/ui.language.choice").empty()?language:lang_index(read1("/run/voider/ui.language.choice"))],40,BLUE);buttons(c,p);return;

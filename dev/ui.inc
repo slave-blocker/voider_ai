@@ -17,7 +17,7 @@ static State diagnostic_fixture(State s,int issue){
 }
 static std::vector<std::string> page_ids(){return {"home","language","contacts","contact_kind","contact_select","contact","manage","pair_insert","pair_erase","add_insert","add_confirm","usb_remove","pair_wait","check","integrity_verify","integrity_boot","integrity_system","integrity_combined","integrity_state","integrity_user_ok","integrity_user_fail","full_boot","full_system","full_combined","full_state","state_updated","network","network_confirm","paths","paths_apply","system","system_more","admin","admin_enable","admin_disable","admin_new_confirm","admin_new_insert","admin_new_erase","admin_revoke","power_confirm","powering_off","reboot_confirm","rebooting","connection_reset_confirm","backup_insert","backup_erase","spare_ready","reset_warn","reset_confirm","remove_confirm","support","operation","result"};}
 static State demo_state(){
-    State s;s.boot=s.os_ok=s.wan_carrier=s.wan=s.net=s.phone_carrier=s.phone=s.ipv6=s.admin_key=s.admin_ssh=true;s.peers=1;
+    State s;s.boot=s.os_ok=s.wan_carrier=s.wan=s.net=s.phone_carrier=s.phone=s.ipv6=s.admin_key=s.admin_ssh=true;s.peers=1;s.time_ready=true;s.tor_bootstrap=100;
     s.contacts={{"client",2,"CLIENT 1",std::string(64,'a'),"10.1.2.1"},{"server",254,"SERVER 253",std::string(64,'b'),"10.254.1.1"}};
     s.usb_model="SanDisk Ultra USB 3.0";s.spare_model=s.usb_model;s.usb_capacity="131072 MiB";s.integrity_state="match";s.paths_available=s.paths_committed=vta::all();
     s.boot_sha="06a73e1ed278123287f3e1c09fe0ae26bc7abdcbb1deac1234567890aa123456";
@@ -34,6 +34,11 @@ static int selftest(){
     working.integrity_state="calculating";working.os_progress=99;working.operation_state="working";working.operation_message="SAVING CONNECTION";working.operation_detail="100";
     auto check=[&](Canvas&c,const std::string&id){cases++;if(c.clipped||!c.errors.empty()){fails++;std::cerr<<"UI_TEST "<<lang_code(language)<<" "<<id<<" clipped="<<c.clipped;for(auto&e:c.errors)std::cerr<<" ["<<e<<"]";std::cerr<<"\n";}};
     for(language=0;language<3;language++){
+        for(bool synced:{false,true})for(int progress:{-1,0,45,99,100}){
+            State v=demo;v.time_ready=synced;v.tor_bootstrap=progress;
+            Canvas c;render(c,"home",v);check(c,"home-startup");
+            if(c.ink.size()<4||c.ink[1].value!=time_label(v)||c.ink[2].value!=tor_label(v)||c.ink[3].y<40)fails++;
+        }
         for(const auto&page:page_ids())for(const State*state:{&empty,&demo,&max,&failed,&working}){
             auto p=spec(page,*state);for(auto&b:p.buttons){cases++;if(b.label.empty()&&(b.short_action!=Action::None||b.long_action!=Action::None))fails++;}
             Canvas c;render(c,page,*state);check(c,page);
@@ -108,6 +113,10 @@ static int render_dir(const std::string&dir){
             State maximum=s;maximum.contacts.clear();maximum.usb_model=std::string(128,'W');maximum.operation_detail="100";maximum.operation_message="SAVING CONNECTION";
             for(const auto&role:{"client","server"})for(int n=2;n<=254;n++){maximum.contacts.push_back({role,n,vc::connection_name(role,n),std::string(64,'f'),vc::dial_ip(role,n)});maximum.peer_modes[std::string(role)+"_"+std::to_string(n)]="holepunch6";}
             maximum.cursor=505;if(page=="result"){maximum.operation_state="failed";maximum.operation_message="STATE SAVE FAILED";}Canvas m;render(m,page,maximum);save(m,page+"-max");
+        }
+        for(int progress:{-1,45}){
+            State v=s;v.time_ready=progress>=0;v.tor_bootstrap=progress;
+            Canvas c;render(c,"home",v);save(c,progress<0?"home-time":"home-tor");
         }
         State numbered=s;numbered.contact_role="client";numbered.contact_number=40;
         numbered.contacts.push_back({"client",41,vc::connection_name("client",41),std::string(64,'f'),vc::dial_ip("client",41)});
