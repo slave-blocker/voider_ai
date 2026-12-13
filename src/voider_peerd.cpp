@@ -78,7 +78,7 @@ struct Peer {
     std::string nonce;
     std::string lan_endpoint; // Last authenticated LAN4 endpoint, retained across policy changes.
     std::string last_xid;
-    std::string error;
+    bool waiting_for_ntp = false;
     Record remote;
     Phase phase = Phase::Lan;
     Method candidate = Method::None;
@@ -501,7 +501,7 @@ static void stop_tor(Peer& peer) {
 static bool start_tor(Peer& peer) {
     std::string psk = tundup_key(peer), fp = fingerprint(peer), name = tor_interface(peer);
     if (psk.empty() || fp.empty()) {
-        peer.error = "missing per-pair Tor identity";
+        log(peer, "missing per-pair Tor identity");
         return false;
     }
     fs::create_directories("/dev/net");
@@ -518,7 +518,7 @@ static bool start_tor(Peer& peer) {
     } else {
         std::string onion = peer.remote.get("TUN_ONION");
         if (onion.empty()) {
-            peer.error = "CAP2 answer missing Tor onion";
+            log(peer, "CAP2 answer missing Tor onion");
             return false;
         }
         args = {"ip",
@@ -802,7 +802,7 @@ static void reset(Peer& peer, const std::string& reason) {
     peer.next_method = 0;
     peer.remote_attempted = false;
     peer.nonce.clear();
-    peer.error.clear();
+    peer.waiting_for_ntp = false;
     peer.secret = read1(peer.config.secret_path(C, peer.role, peer.id));
     peer.peer_key = key_for(peer);
     {
@@ -814,7 +814,7 @@ static void reset(Peer& peer, const std::string& reason) {
     }
     if (!configure_wireguard(peer)) {
         peer.phase = Phase::Backoff;
-        peer.error = "missing WireGuard pair material";
+        log(peer, "WireGuard setup failed");
         peer.deadline = Clock::now() + std::chrono::seconds(15);
     } else {
         peer.phase = Phase::Lan;
@@ -917,7 +917,6 @@ static void retry_later(Peer& peer, const std::string& error) {
     peer.phase = Phase::Backoff;
     peer.selected = Method::None;
     peer.candidate = Method::None;
-    peer.error = error;
     peer.deadline = Clock::now() + std::chrono::seconds(10);
     log(peer, "backoff " + error);
 }
@@ -965,7 +964,6 @@ static bool accept_remote(Peer& peer, const Record& record) {
     peer.last_xid = record.get("XID");
     peer.next_method = 0;
     peer.phase = Phase::Choose;
-    peer.error.clear();
     log(peer, "CAP2 correlated xid=" + peer.last_xid);
     return true;
 }
@@ -1086,14 +1084,14 @@ static void step(Peer& peer, LanDiscovery& lan) {
             }
         } else if (now >= peer.deadline) {
             if (!ntp_ready.load()) {
-                if (peer.error != "waiting for local NTP synchronization") {
+                if (!peer.waiting_for_ntp) {
+                    peer.waiting_for_ntp = true;
                     log(peer, "waiting for local NTP synchronization");
                 }
-                peer.error = "waiting for local NTP synchronization";
                 peer.deadline = now + std::chrono::seconds(1);
                 return;
             }
-            peer.error.clear();
+            peer.waiting_for_ntp = false;
             peer.phase = Phase::Remote;
             peer.deadline = now + std::chrono::seconds(190);
             peer.next_action = now;

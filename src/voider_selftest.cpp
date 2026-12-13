@@ -99,14 +99,8 @@ static int runtime() {
         soft(vu::read1("/proc/sys/net/ipv6/conf/" + C.wan_if + "/accept_ra") == "2",
              "WAN accepts IPv6 Router Advertisements while forwarding");
     }
-    if (fs::exists("/sys/class/graphics/fb0/name")) {
-        auto display = vu::cap("/usr/local/sbin/voider-ui --display-probe 2>/dev/null");
-        auto name = vu::read1("/sys/class/graphics/fb0/name");
-        bool physical =
-            name.find("ili9340") != std::string::npos || name.find("PITFT") != std::string::npos;
-        soft(physical ? display.find("DISPLAY_FOUND") == 0 : display == "DISPLAY_NONE",
-             "display service probe matches attached physical panel");
-    }
+    soft(vu::run("/usr/local/sbin/voider-ui --display-probe >/dev/null 2>&1", false) == 0,
+         "Voider UI can open the physical display");
     return fails;
 }
 #ifdef VOIDER_DEVELOPMENT

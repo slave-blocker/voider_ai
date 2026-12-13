@@ -193,16 +193,17 @@ Either end can place a call. Voider's buttons do not dial. For a return call, us
 \textbf{Factory reset:} \UI{NET} \arr \UI{SYSTEM} \arr \UI{ADMIN} \arr \UI{RESET}, then \UI{NEXT} and held \UI{RESET}. This removes all relationships and the SSH access key, switches SSH off and creates new device identities. Old peers need new pairing. Some settings, including language, remain. Record the new code. Do not use reset to fix a slow connection.
 
 \page{status}{17}{Read the connection status}
-\textbf{\UI{NET}} opens Internet and phone status. \UI{PHONE}: \UI{CONNECTED} means Voider can reach the phone.
-Home shows connected links out of saved links, overall and by role. While some are offline, it also shows how long ago the last link connected.
+\UI{TIME}~\UI{YES} means the clock is synchronized. Tor starts next. During startup, \mbox{\UI{TOR}~0--99\%} shows progress. \UI{TOR}~\UI{YES} means Tor has finished starting.
 
-\textbf{\UI{CONNECTED}:} a path to the other Voider is active. \textbf{\UI{CONNECTING}:} it is trying. \textbf{\UI{OFFLINE}:} no active path is shown. This alone does not prove that the other Voider is switched off.
+\UI{CLIENTS} and \UI{SERVERS} count links separately. In each row, 1/2 means one of two saved links is connected. If some are offline, Home shows how long ago the last link connected.
 
-Voider normally tries \UI{LAN}, then \UI{DIRECT}, then \UI{PRIVATE} (WireGuard through routers), then \UI{TOR}. The selected method appears under \UI{MORE}. A healthy connection keeps its method until it fails, or until removal or deactivation. LAN also uses WireGuard. Connections show \UI{LAN4}, \UI{LAN6}, \UI{DIRECT4} or \UI{DIRECT6} for the selected IP version.
+Under \UI{NET}, \UI{PHONE}~\UI{CONNECTED} means Voider can reach the phone. Check the link to the other Voider separately.
 
-\textbf{Give it time.} Clock checks and Tor startup can take minutes. A Tor recovery attempt has 90 seconds; the whole connection process can take longer. Leave both devices on. Re-pairing does not speed this up.
+\UI{CONNECTED} means the link is active. \UI{CONNECTING} means Voider is trying. \UI{OFFLINE} means there is no active link. The other Voider may still be on.
 
-A same-network LAN connection can work without Internet. Phone readiness is checked separately.
+Voider tries \UI{LAN}, \UI{DIRECT}, \UI{PRIVATE} (WireGuard through routers), then \UI{TOR}. \UI{MORE} shows the path. It stays in use until it fails or you remove or disable it. LAN also uses WireGuard and can work without Internet access. The numbers in \UI{LAN4}, \UI{LAN6}, \UI{DIRECT4} and \UI{DIRECT6} indicate the IP version.
+
+\textbf{Give it time.} Startup can take minutes. A Tor recovery attempt lasts up to 90 seconds. Leave both devices on. Pairing again does not speed this up.
 
 \textbf{\UI{PATHS}:} normally leave all seven paths on. For an intentional change: \UI{UP}/\UI{DOWN} selects, \UI{REMOVE}/\UI{ADD} switches availability. \UI{BACK} then held \UI{APPLY} saves; confirm the new code. \UI{CANCEL} returns to editing. At least one path must remain on. Restricting paths can prevent calls.
 

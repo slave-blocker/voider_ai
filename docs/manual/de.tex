@@ -191,17 +191,17 @@ Beide Seiten können anrufen. Für einen Rückruf die Adresse vom Voider-Display
 \textbf{Reset:} \UI{NET} \arr \UI{SYSTEM} \arr \UI{ADMIN} \arr \UI{RESET}, dann \UI{NEXT} und \UI{RESET} halten. Löscht alle Beziehungen und den SSH-Zugangsschlüssel, schaltet SSH aus und erzeugt neue Geräteidentitäten. Gegenstellen brauchen neue Kopplungen. Manche Einstellungen, darunter Sprache, bleiben. Neuen Code notieren. Kein Mittel gegen langsame Verbindungen.
 
 \page{status}{17}{Verbindungsstatus lesen}
-\UI{NET} zeigt Internet und Telefon. \UI{PHONE}: \UI{CONNECTED} heißt: Voider erreicht das Telefon.
+\UI{TIME}~\UI{YES} zeigt an, dass die Uhr synchronisiert ist. Dann startet Tor. \UI{TOR}~0--99\,\% zeigt den Fortschritt. Bei \UI{TOR}~\UI{YES} ist der Start abgeschlossen.
 
-Die Startseite zeigt aktive und gespeicherte Verbindungen insgesamt und je Rolle. Fehlen noch Verbindungen, erscheint die Zeit seit dem letzten Verbindungsaufbau.
+\UI{CLIENTS} und \UI{SERVERS} haben eigene Zähler. 1/2 bedeutet, dass eine von zwei gespeicherten Verbindungen aktiv ist. Fehlen noch Verbindungen, erscheint die Zeit seit dem letzten Verbindungsaufbau.
 
-\textbf{\UI{CONNECTED}:} Ein Weg zum anderen Voider ist aktiv. \textbf{\UI{CONNECTING}:} Ein Verbindungsversuch läuft. \textbf{\UI{OFFLINE}:} Kein aktiver Weg wird angezeigt. Das beweist nicht, dass der andere Voider ausgeschaltet ist.
+Unter \UI{NET} zeigt \UI{PHONE}~\UI{CONNECTED}, dass Voider das Telefon erreicht. Prüfen Sie die Verbindung zum anderen Voider separat.
 
-Voider versucht normalerweise \UI{LAN}, dann \UI{DIRECT}, dann \UI{PRIVATE} (WireGuard durch Router), dann \UI{TOR}. Der gewählte Weg steht unter \UI{MORE}. Eine bestehende Verbindung behält ihn bis zum Ausfall, Löschen oder Abschalten. Auch LAN verwendet WireGuard. Verbindungen zeigen \UI{LAN4}, \UI{LAN6}, \UI{DIRECT4} oder \UI{DIRECT6} für die gewählte IP-Version.
+Bei \UI{CONNECTED} steht die Verbindung, bei \UI{CONNECTING} läuft der Aufbau. Bei \UI{OFFLINE} fehlt die Verbindung. Das andere Gerät kann trotzdem eingeschaltet sein.
 
-\textbf{Zeit lassen.} Uhrprüfung und Tor-Start können Minuten dauern. Ein Tor-Wiederverbindungsversuch hat 90 Sekunden; der gesamte Aufbau kann länger dauern. Beide Geräte eingeschaltet lassen. Neues Koppeln hilft nicht schneller.
+Voider versucht zuerst \UI{LAN}, dann \UI{DIRECT}, \UI{PRIVATE} (WireGuard über Router) und \UI{TOR}. Der Weg unter \UI{MORE} bleibt bis zum Ausfall, Löschen oder Abschalten aktiv. LAN nutzt auch ohne Internet WireGuard. Die Zahl in \UI{LAN4}, \UI{LAN6}, \UI{DIRECT4} und \UI{DIRECT6} zeigt die IP-Version.
 
-Eine LAN-Verbindung kann ohne Internet arbeiten. Die Telefonbereitschaft wird separat geprüft.
+Der Start kann Minuten dauern. Ein neuer Versuch über Tor dauert bis zu 90 Sekunden. Beide Geräte eingeschaltet lassen. Erneutes Koppeln beschleunigt den Aufbau nicht.
 
 \textbf{\UI{PATHS}:} Normalerweise alle sieben eingeschaltet lassen. Bewusst ändern: \UI{UP}/\UI{DOWN} wählt, \UI{REMOVE}/\UI{ADD} schaltet um. \UI{BACK}, dann \UI{APPLY} halten speichert; neuen Code bestätigen. \UI{CANCEL} führt zur Bearbeitung zurück. Mindestens ein Weg muss an bleiben. Einschränkungen können Anrufe verhindern.
 
