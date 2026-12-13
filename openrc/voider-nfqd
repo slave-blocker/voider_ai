@@ -11,13 +11,16 @@ output_log="/run/voider/nfqd.log"
 error_log="$output_log"
 healthcheck_delay=5
 healthcheck_timer=5
+
 depend() {
     need voider-appliance voider-firewall
     before voider
 }
+
 start_pre() {
     /usr/local/sbin/voider-appliance-boot gate
 }
+
 healthcheck() {
     /usr/local/sbin/voider-nfqd --healthcheck
 }

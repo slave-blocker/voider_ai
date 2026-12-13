@@ -17,7 +17,8 @@ status() {
     echo "voider appliance not ready"
     return 3
 }
-depend(){
+
+depend() {
     need localmount voider-display
     after voider-display
     before net

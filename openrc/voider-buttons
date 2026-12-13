@@ -9,10 +9,12 @@ respawn_period=60
 retry="TERM/10/KILL/2"
 output_log="/run/voider/buttons.log"
 error_log="$output_log"
+
 depend() {
     need localmount
     before voider-display
 }
+
 start_pre() {
     mkdir -p /run/voider
     command -v gpiomon >/dev/null || return 1

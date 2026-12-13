@@ -13,7 +13,8 @@ output_log="/run/voider/wan.log"
 error_log="$output_log"
 healthcheck_delay=90
 healthcheck_timer=20
-depend(){
+
+depend() {
     need voider-appliance voider-firewall networking
     before tor
     before sshd
@@ -21,10 +22,10 @@ depend(){
     after voider-appliance
 }
 
-start_pre(){
+start_pre() {
     /usr/local/sbin/voider-appliance-boot gate || return 1
 }
 
-healthcheck(){
+healthcheck() {
     /usr/local/sbin/voider-wan --healthcheck
 }

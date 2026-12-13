@@ -1,6 +1,6 @@
 #include "voider_nft.hpp"
 
-static const char* closed=R"(
+static const char* closed = R"(
 add table inet voider
 delete table inet voider
 table inet voider {
@@ -13,7 +13,7 @@ table inet voider {
 }
 )";
 
-static const char* policy=R"(
+static const char* policy = R"(
 add table inet voider
 delete table inet voider
 table inet voider {
@@ -99,17 +99,29 @@ add rule ip voider_media outbound ip protocol udp snat to ip daddr map @identity
 add rule ip voider_media outbound oifname eth1 ip daddr 172.16.19.85 udp sport != 5060 snat to ip saddr map @caller
 )";
 
-int main(int argc,char** argv){
-    if(argc!=3||std::string(argv[1])!="rules")return 2;
-    std::string action=argv[2];
-    if(action=="clear")return nft(closed);
-    Cfg C=cfg();
-    if(!network_config(C))return 1;
+int main(int argc, char** argv) {
+    if (argc != 3 || std::string(argv[1]) != "rules") {
+        return 2;
+    }
+    std::string action = argv[2];
+    if (action == "clear") {
+        return nft(closed);
+    }
+    Cfg C = cfg();
+    if (!network_config(C)) {
+        return 1;
+    }
     std::string rules;
-    if(action=="admin")rules="flush chain inet voider management\n";
-    else if(action=="reload"||action=="apply")rules=policy;
-    else return 2;
-    if(C.admin_ssh_lan==1&&std::filesystem::is_regular_file(C.admin_auth_keys))
-        rules+="add rule inet voider management ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } accept\n";
+    if (action == "admin") {
+        rules = "flush chain inet voider management\n";
+    } else if (action == "reload" || action == "apply") {
+        rules = policy;
+    } else {
+        return 2;
+    }
+    if (C.admin_ssh_lan == 1 && std::filesystem::is_regular_file(C.admin_auth_keys)) {
+        rules +=
+            "add rule inet voider management ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } accept\n";
+    }
     return nft(rules);
 }

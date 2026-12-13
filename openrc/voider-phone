@@ -13,15 +13,16 @@ output_log="/run/voider/phone.log"
 error_log="$output_log"
 healthcheck_delay=20
 healthcheck_timer=10
-depend(){
+
+depend() {
     need voider-appliance voider-firewall voider-dhcp
     before voider
 }
 
-start_pre(){
+start_pre() {
     /usr/local/sbin/voider-appliance-boot gate || return 1
 }
 
-healthcheck(){
+healthcheck() {
     /usr/local/sbin/voider-phone --healthcheck
 }

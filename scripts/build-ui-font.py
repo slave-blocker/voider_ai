@@ -49,20 +49,25 @@ for source in ('src/voider_main.cpp','src/voider_ui.cpp'):
     for match in re.finditer(r'operation\([^;]+;', (root/source).read_text()):
         operation_keys.update(re.findall(r'"([A-Z][A-Z ?]+)"',match[0]))
 installer=(root/'src/voider_install.cpp').read_text()
-factory_states={('INSTALLING',key) for key in re.findall(r'install_status\("INSTALLING","([^"]+)"',installer)}
-factory_states |= {('FAILED',key) for key in re.findall(r'install_fail\([^,]+,"([^"]+)"',installer)}
+factory_states={('INSTALLING',key) for key in re.findall(r'install_status\(\s*"INSTALLING",\s*"([^"]+)"',installer)}
+factory_states |= {('FAILED',key) for key in re.findall(r'install_fail\([^,]+,\s*"([^"]+)"',installer)}
 factory_states |= {('INSTALLING','STARTING'),('FAILED','SEE INSTALL LOG'),('COMPLETE','REBOOT FAILED')}
 operation_states=set()
 for source in ('src/voider_main.cpp','src/voider_ui.cpp'):
     # Pairing failure cleanup owns the status write; retain each call's message.
     operation_states.update(('failed', key) for key in re.findall(
-        r'\bfail\([^,]+,"([A-Z ?]+)"', (root/source).read_text()))
-    for match in re.finditer(r'operation\("(working|failed|done|remove)",([^;]+);', (root/source).read_text()):
+        r'\bfail\([^,]+,\s*"([A-Z ?]+)"', (root/source).read_text()))
+    for match in re.finditer(r'operation\(\s*"(working|failed|done|remove)",([^;]+);', (root/source).read_text()):
         operation_states.update((match[1],key) for key in re.findall(r'"([A-Z][A-Z ?]+)"',match[2]))
-    for match in re.finditer(r'operation\(rc\?"([a-z]+)":"([a-z]+)",rc\?"([A-Z ]+)":"([A-Z ]+)"', (root/source).read_text()):
-        operation_states.update(((match[1],match[3]),(match[2],match[4])))
+    # Some operations select both the state and the message from a return code.
+    conditional = (
+        r'operation\(\s*rc\s*\?\s*"([a-z]+)"\s*:\s*"([a-z]+)",\s*'
+        r'rc\s*\?\s*"([A-Z ]+)"\s*:\s*"([A-Z ]+)"'
+    )
+    for match in re.finditer(conditional, (root / source).read_text()):
+        operation_states.update(((match[1], match[3]), (match[2], match[4])))
 ui=(root/'src/voider_ui.cpp').read_text()
-operation_states.update(('failed',key) for key in re.findall(r'result\("([A-Z ]+)"',ui))
+operation_states.update(('failed',key) for key in re.findall(r'result\(\s*"([A-Z ]+)"',ui))
 scan=ui.split('static std::string scan_error(',1)[1].split('static int command_status',1)[0]
 operation_states.update(('failed',key) for key in re.findall(r'return "([A-Z ]+)"',scan))
 usb_errors=(root/'src/voider_main.cpp').read_text().split('static std::string usb_error(',1)[1].split('static int language_save',1)[0]
