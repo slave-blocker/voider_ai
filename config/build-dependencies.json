@@ -725,35 +725,35 @@
     },
     {
       "name": "pyc",
-      "version": "3.14.10-r1",
+      "version": "3.14.11-r0",
       "origin": "python3",
-      "file": "pyc-3.14.10-r1.apk",
-      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/aarch64/pyc-3.14.10-r1.apk",
-      "sha256": "6c00d2ce2020a4da93f5d80c1ead8a5a89e15cc6d5673607544f3e0684b8227e"
+      "file": "pyc-3.14.11-r0.apk",
+      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/aarch64/pyc-3.14.11-r0.apk",
+      "sha256": "3db84bc39639ab420a4ca31026f6e8207106592f658a662f1738bb105f0549fc"
     },
     {
       "name": "python3",
-      "version": "3.14.10-r1",
+      "version": "3.14.11-r0",
       "origin": "python3",
-      "file": "python3-3.14.10-r1.apk",
-      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/aarch64/python3-3.14.10-r1.apk",
-      "sha256": "1daa8eb13d354019f8966dac05f552e33a8bf5f2c4a6ca9b3048c76ab24e69f3"
+      "file": "python3-3.14.11-r0.apk",
+      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/aarch64/python3-3.14.11-r0.apk",
+      "sha256": "5066381d13f2ec4a621012a2d83a052d84b20925528335438a11059660073907"
     },
     {
       "name": "python3-pyc",
-      "version": "3.14.10-r1",
+      "version": "3.14.11-r0",
       "origin": "python3",
-      "file": "python3-pyc-3.14.10-r1.apk",
-      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/aarch64/python3-pyc-3.14.10-r1.apk",
-      "sha256": "d5f032a18d5bfbe53429dc0dd509290aef8fc10373fcf66f8563309b6f52433b"
+      "file": "python3-pyc-3.14.11-r0.apk",
+      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/aarch64/python3-pyc-3.14.11-r0.apk",
+      "sha256": "962ce56d471d5f3a837f26088fdbfa7970d00d89631d84a542e938564625cb52"
     },
     {
       "name": "python3-pycache-pyc0",
-      "version": "3.14.10-r1",
+      "version": "3.14.11-r0",
       "origin": "python3",
-      "file": "python3-pycache-pyc0-3.14.10-r1.apk",
-      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/aarch64/python3-pycache-pyc0-3.14.10-r1.apk",
-      "sha256": "ccb5d05018aba80bbb51ad8292d5e4883b290629d5b922acd4d7dd7147d3dd54"
+      "file": "python3-pycache-pyc0-3.14.11-r0.apk",
+      "url": "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/aarch64/python3-pycache-pyc0-3.14.11-r0.apk",
+      "sha256": "c2da9069f4f2ec5afdc17c6a13aa3dd15ce6bd37e49bfc79a976a36da609abdd"
     },
     {
       "name": "readline",
@@ -2135,5 +2135,5 @@
     "sha256": "807b4698b3914796fb063d9addb592f76c43ecb885a59cfb204fb194dd3faebb",
     "binary_sha256": "2f54f3636e383c5ab5b32d0555b30ed46279af386bca1749f339787a456eb72b"
   },
-  "source_date_epoch": 1797033600
+  "source_date_epoch": 1797206400
 }
